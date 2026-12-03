@@ -89,7 +89,8 @@ label.btn.ghost.small { background: transparent; color: var(--silver-hi); border
 
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(38, 45, 51, 0.6); font-size: 15px; }
 .kv span { color: var(--muted); }
-.kv b { color: var(--silver-hi); font-weight: 600; text-align: right; word-break: break-all; }
+.kv b { color: var(--silver-hi); font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.kv span { flex-shrink: 0; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .pre { white-space: pre-wrap; }

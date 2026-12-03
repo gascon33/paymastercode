@@ -749,6 +749,10 @@ async function handle(action: string, p: Row, c: Ctx): Promise<unknown> {
       if (p.phone !== undefined) u.phone = String(p.phone).replace(/[^\d+]/g, "").slice(0, 20) || null;
       if (p.account_role && ["client", "agent"].includes(p.account_role)) u.account_role = p.account_role;
       if (Object.keys(u).length) await sb.from("users").update(u).eq("id", uid);
+      if (p.consent === true) {
+        // согласие на обработку данных (GDPR) - фиксируется с версией текста
+        await sb.from("consents").insert({ user_id: uid, kind: "data_processing", policy_version: "pf-1" });
+      }
       const pr: Row = { user_id: uid, updated_at: new Date().toISOString() };
       if (p.entity) pr.entity = p.entity === "company" ? "company" : "personal";
       for (const k of ["company_name", "company_reg", "company_country"]) if (p[k] !== undefined) pr[k] = String(p[k] || "").slice(0, 200) || null;

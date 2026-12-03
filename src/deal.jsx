@@ -17,6 +17,10 @@ const TODO = {
   send_payouts: "Отправьте выплаты и укажите номера платежей",
   check_fiat: "Проверьте поступление фиата на эскроу-счёт",
 };
+const STATUS = {
+  request: "запрос", draft: "подготовка", invited: "ожидание участников", nda: "подписание NDA", kyc: "KYC и комиссии", contract: "подписание контракта",
+  funding: "внесение сумм", exchange: "подтверждение обмена", releasing: "выплаты", completed: "завершена", cancelled: "отменена", rejected: "отклонена", dispute: "расхождение",
+};
 const EVENT = {
   created: "Запрос создан", joined: "Участник присоединился", sent_to_cabinet: "Сделка открыта в кабинете", provider_accepted: "Провайдер подтвердил запрос",
   provider_declined: "Провайдер отклонил запрос", agent_invited: "Приглашён агент", agent_removed: "Агент удалён", commissions_changed: "Комиссии изменены",
@@ -149,6 +153,11 @@ function StaffSetup({ v, act }) {
         <Field label="Курс" value={f.rate} onChange={set("rate")} inputMode="decimal" />
         <Field label="Хранить KYC, дней" value={f.kyc_retention_days} onChange={set("kyc_retention_days")} inputMode="numeric" />
       </div>
+      {f.rate && f.amount_send && (
+        <Btn small kind="ghost" onClick={() => setF((x) => ({ ...x, amount_receive: d.operation === "usdt_to_fiat" ? +(x.amount_send / x.rate).toFixed(2) : +(x.amount_send * x.rate).toFixed(d.operation === "fiat_to_usdt" ? 6 : 2) }))}>
+          Рассчитать получение по курсу
+        </Btn>
+      )}
       <Field label="Срок внесения сумм" type="date" value={f.deadline} onChange={set("deadline")} />
       <div className="actions">
         {early && <Btn onClick={() => save(true)} busy={busy} disabled={!f.provider_id || !f.amount_send || !f.amount_receive}>{d.status === "invited" ? "Сохранить" : "Отправить в кабинет сделки"}</Btn>}
@@ -178,6 +187,8 @@ function ProviderRespond({ act }) {
   );
 }
 
+const canAddLocked = (v) => v.documents.some((x) => x.kind === "contract" && (x.status === "signed" || x.signatures.length));
+
 function Participants({ v, act }) {
   const [link, setLink] = useState(null);
   const canAdd = !v.documents.some((x) => x.kind === "contract" && (x.status === "signed" || x.signatures.length)) &&
@@ -186,6 +197,8 @@ function Participants({ v, act }) {
     try { setLink(await act("agent_add", { side })); } catch { /* показано */ }
   };
   const ROLE = { client: "Клиент", provider: "Провайдер", paymaster: "PayMaster", agent: "Агент" };
+  const started = !["request", "draft", "invited"].includes(v.deal.status);
+  const live = !["completed", "cancelled", "rejected"].includes(v.deal.status);
   return (
     <Card title="Участники">
       {v.participants.map((p) => (
@@ -196,9 +209,9 @@ function Participants({ v, act }) {
           </div>
           <div className="part-flags">
             <Badge tone={p.joined ? "approved" : "pending"}>{p.joined ? "в сделке" : "приглашён"}</Badge>
-            {p.joined && <Badge tone={p.nda_signed ? "approved" : "pending"}>NDA</Badge>}
-            {p.kyc && <Badge tone={p.kyc.ok ? "approved" : "pending"}>KYC</Badge>}
-            {v.role === "paymaster" && p.role === "agent" && <button className="x" title="Удалить агента" onClick={() => confirm("Удалить агента из сделки?") && act("participant_remove", { participant_id: p.id })}>×</button>}
+            {started && p.joined && <Badge tone={p.nda_signed ? "approved" : "pending"}>NDA</Badge>}
+            {started && p.kyc && <Badge tone={p.kyc.ok ? "approved" : "pending"}>KYC</Badge>}
+            {v.role === "paymaster" && p.role === "agent" && live && !canAddLocked(v) && <button className="x" title="Удалить агента" onClick={() => confirm("Удалить агента из сделки?") && act("participant_remove", { participant_id: p.id })}>×</button>}
           </div>
           {p.invite_link && <Copy text={p.invite_link} label="Ссылка" />}
         </div>
@@ -315,7 +328,8 @@ function Kyc({ v, act, reload }) {
   };
   const showUpload = (p) => p && p.kyc && !["completed", "cancelled", "rejected"].includes(v.deal.status) && v.deal.status !== "request";
   const canUploadForClient = me?.role === "agent" && me.side === "client" && client?.joined;
-  if (!["kyc", "nda", "invited", "contract"].includes(v.deal.status) && !v.files.length) return null;
+  const hasUploads = showUpload(me) || (canUploadForClient && client.kyc);
+  if (!hasUploads && !v.files.length) return null;
   return (
     <Card title="Документы KYC">
       <p className="muted small">Файлы шифруются до записи в хранилище. Открыть их может только тот, кому они нужны для проверки. Каждый просмотр записывается.</p>
@@ -530,7 +544,7 @@ function History({ v }) {
       {ev.map((e) => (
         <div key={e.id} className="ev">
           <span className="muted small">{dt(e.created_at)}</span>
-          <span>{EVENT[e.type] || e.type}{e.type === "status" && e.payload?.to ? `: ${e.payload.to}` : ""}{e.payload?.amount ? ` ${fmt(e.payload.amount, e.payload.currency)}` : ""}</span>
+          <span>{EVENT[e.type] || e.type}{e.type === "status" && e.payload?.to ? `: ${STATUS[e.payload.to] || e.payload.to}` : ""}{e.payload?.amount ? ` ${fmt(e.payload.amount, e.payload.currency)}` : ""}</span>
         </div>
       ))}
       {v.events.length > 8 && <Btn small kind="ghost" onClick={() => setAll(!all)}>{all ? "Свернуть" : "Показать всё"}</Btn>}

@@ -68,7 +68,7 @@ function Onboarding({ me, onDone }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async () => {
     setBusy(true); setErr(null);
-    try { await call("profile_update", f); onDone(); } catch (e) { setErr(e); }
+    try { await call("profile_update", { ...f, consent: true }); onDone(); } catch (e) { setErr(e); }
     setBusy(false);
   };
   return (
