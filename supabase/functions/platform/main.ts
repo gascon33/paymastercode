@@ -236,6 +236,11 @@ function kycState(b: Bundle, p: Row) {
   const mine = b.files.filter((f) => f.user_id === p.user_id);
   const missing = need.filter((k) => !mine.some((f) => f.kind === k && f.status !== "rejected"));
   const pending = need.filter((k) => !missing.includes(k) && !mine.some((f) => f.kind === k && f.status === "approved"));
+  if (p.role === "agent") {
+    const prof = b.profiles[p.user_id] || {};
+    const det = Object.keys(p.payout_details || {}).length ? p.payout_details : prof.payout_details || {};
+    if (!(p.payout_method || prof.payout_method) || !(det.address || det.iban)) missing.push("payout");
+  }
   return { need, missing, pending, ok: !!p.user_id && missing.length === 0 && pending.length === 0 };
 }
 
@@ -262,6 +267,11 @@ const acked = (b: Bundle, p: Row) => b.acks.some((a) => a.participant_id === p.i
 function opText(op: string) {
   return op === "fiat_transfer" ? "cross-currency bank transfer" : op === "fiat_to_usdt" ? "exchange of fiat currency into USDT" : "exchange of USDT into fiat currency";
 }
+// "Агент 2 (сторона клиента)" -> "Agent 2 (client side)"
+function enLabel(label?: string) {
+  const m = /(\d+).*(клиента|PayMaster)/.exec(label || "");
+  return m ? `Agent ${m[1]} (${m[2] === "клиента" ? "client" : "PayMaster"} side)` : label || "Agent";
+}
 
 function partyName(b: Bundle, p: Row) {
   if (p.role === "paymaster") return "PayMaster (escrow and settlement agent)";
@@ -269,12 +279,12 @@ function partyName(b: Bundle, p: Row) {
   const u = b.users[p.user_id] || {};
   const prof = b.profiles[p.user_id];
   if (p.role === "client") return `${prof?.entity === "company" && prof.company_name ? prof.company_name + ", represented by " : ""}${u.full_name || u.first_name || "Client"} (client)`;
-  return p.label || "Agent";
+  return enLabel(p.label);
 }
 
 function ndaBody(b: Bundle) {
   const d = b.deal;
-  const parties = ndaSigners(b).map((p, i) => `${i + 1}. ${p.role === "agent" ? p.label : partyName(b, p)}`).join("\n");
+  const parties = ndaSigners(b).map((p, i) => `${i + 1}. ${partyName(b, p)}`).join("\n");
   return `NON-DISCLOSURE AND NON-CIRCUMVENTION AGREEMENT
 Deal No. PMC-${d.number}
 
@@ -297,7 +307,7 @@ function contractBody(b: Bundle) {
   const cp = clientPart(b)!;
   const escrow = d.mode === "escrow";
   const lines = s.lines.map((l, i) => {
-    const who = l.recipient_participant_id ? (b.parts.find((p) => p.id === l.recipient_participant_id)?.label || "Agent") : "PayMaster";
+    const who = l.recipient_participant_id ? enLabel(b.parts.find((p) => p.id === l.recipient_participant_id)?.label) : "PayMaster";
     const size = l.kind === "percent" ? `${Number(l.value)}% (${l.total} ${l.currency})` : `${l.total} ${l.currency}`;
     const payer = l.payer === "client" ? "Client" : l.payer === "provider" ? "Provider" : `Client ${Number(l.client_share_pct)}% / Provider ${100 - Number(l.client_share_pct)}%`;
     return `  ${i + 1}. ${who}: ${size}, paid by ${payer}`;
@@ -313,7 +323,7 @@ Parties:
 2. ${partyName(b, b.parts.find((p) => p.role === "provider")!)} - the "Provider"
 3. PayMaster - ${escrow ? "escrow and settlement agent" : "settlement agent"}
 
-1. Subject. The Provider performs for the Client a ${opText(d.operation)} on the terms below${escrow ? ", with both amounts held in escrow by PayMaster until both Parties confirm the exchange" : " by direct payment between the Parties"}.
+1. Subject. The Provider performs for the Client the following operation: ${opText(d.operation)}, on the terms below${escrow ? ", with both amounts held in escrow by PayMaster until both Parties confirm the exchange" : " by direct payment between the Parties"}.
 
 2. Amounts.
   Client pays: ${s.client_pays.amount} ${s.client_pays.currency}
@@ -978,6 +988,7 @@ async function handle(action: string, p: Row, c: Ctx): Promise<unknown> {
       if (part!.role === "client") await sb.from("pf_deals").update({ client_user_id: uid }).eq("id", part!.deal_id);
       await event(sb, part!.deal_id, uid, "joined", { role: part!.role, label: part!.label });
       const b = await load(sb, part!.deal_id);
+      if (currentDoc(b, "nda") && !currentDoc(b, "contract")) await createDoc(sb, b, "nda"); // новая сторона - NDA подписывается заново
       await recompute(sb, b);
       return { deal_id: part!.deal_id };
     }
@@ -1110,7 +1121,7 @@ async function handle(action: string, p: Row, c: Ctx): Promise<unknown> {
       const { b, role } = await requireDeal(c, leg!.deal_id, ["client", "provider", "paymaster"]);
       const receiver = b.deal.mode === "escrow" ? "paymaster" : leg!.payer_role === "client" ? "provider" : "client";
       if (role !== receiver && role !== "paymaster") fail("forbidden", 403);
-      if (!["waiting", "sent"].includes(leg!.status)) fail("bad_status");
+      if (!["waiting", "sent", "received"].includes(leg!.status)) fail("bad_status");
       const amount = p.amount == null || p.amount === "" ? Number(leg!.expected_amount) : Number(p.amount);
       await applyReceipt(sb, b, leg!, amount, String(p.ref || leg!.deposit_ref || ""), uid);
       await recompute(sb, await load(sb, b.deal.id));
@@ -1203,10 +1214,6 @@ async function handle(action: string, p: Row, c: Ctx): Promise<unknown> {
       staffOnly();
       const { b } = await requireDeal(c, p.id);
       if (b.deal.status !== "dispute") fail("bad_status");
-      if (p.leg_id && p.accept_amount) {
-        // PayMaster принимает фактически поступившую сумму как ожидаемую
-        await sb.from("pf_legs").update({ status: "locked", expected_amount: Number(p.accept_amount) }).eq("id", p.leg_id).eq("deal_id", b.deal.id);
-      }
       await sb.from("pf_deals").update({ status: "funding" }).eq("id", b.deal.id);
       await event(sb, b.deal.id, uid, "dispute_resolved", { note: p.note });
       b.deal.status = "funding";
@@ -1284,10 +1291,15 @@ async function applyReceipt(sb: DB, b: Bundle, leg: Row, amount: number, ref: st
   await sb.from("pf_legs").update({ status, received_amount: amount, deposit_ref: ref || leg.deposit_ref, deposit_at: new Date().toISOString(), ...(escrow ? {} : { settled_at: new Date().toISOString() }) }).eq("id", leg.id);
   leg.status = status;
   await event(sb, b.deal.id, actor, "leg_received", { payer: leg.payer_role, asset: leg.asset, amount, currency: leg.currency, ref });
-  if (short) {
+  if (short && b.deal.status !== "dispute") {
     await sb.from("pf_deals").update({ status: "dispute" }).eq("id", b.deal.id);
     await event(sb, b.deal.id, null, "status", { from: b.deal.status, to: "dispute", reason: "amount_mismatch", expected, amount });
     b.deal.status = "dispute";
+  } else if (!short && b.deal.status === "dispute" && b.legs.every((l) => l.id === leg.id || l.status !== "received")) {
+    // доплата поступила - расхождение снято
+    await sb.from("pf_deals").update({ status: "funding" }).eq("id", b.deal.id);
+    await event(sb, b.deal.id, null, "status", { from: "dispute", to: "funding" });
+    b.deal.status = "funding";
   }
   await notifyDeal(sb, b, `Сделка PMC-${b.deal.number}: поступило ${amount} ${leg.currency}${short ? " (меньше ожидаемого " + expected + ")" : ""}`);
 }
