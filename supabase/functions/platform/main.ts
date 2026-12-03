@@ -65,6 +65,8 @@ async function auth(req: Request, sb: DB): Promise<Ctx> {
   if (!s || new Date(s.expires_at) < new Date()) fail("session_expired", 401);
   const { data: user } = await sb.from("users").select("*").eq("id", s!.user_id).single();
   if (!user || user.blocked_at) fail("blocked", 403);
+  // тестовые пользователи (отрицательный telegram_id) работают только при включённом тестовом режиме
+  if (Number(user.telegram_id) < 0 && !TEST_SECRET) fail("session_expired", 401);
   await sb.from("sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s!.id);
   const { data: staff } = await sb.from("staff").select("role, permissions").eq("user_id", user.id).is("removed_at", null).maybeSingle();
   const { data: pm } = await sb.from("pf_provider_members").select("provider_id").eq("user_id", user.id);
