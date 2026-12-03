@@ -1287,8 +1287,8 @@ async function applyReceipt(sb: DB, b: Bundle, leg: Row, amount: number, ref: st
   const tol = leg.asset === "usdt" ? 0.01 : 0.01;
   const escrow = b.deal.mode === "escrow";
   const short = amount + tol < expected;
-  const status = escrow ? (short ? "received" : "locked") : "settled";
-  await sb.from("pf_legs").update({ status, received_amount: amount, deposit_ref: ref || leg.deposit_ref, deposit_at: new Date().toISOString(), ...(escrow ? {} : { settled_at: new Date().toISOString() }) }).eq("id", leg.id);
+  const status = short ? "received" : escrow ? "locked" : "settled";
+  await sb.from("pf_legs").update({ status, received_amount: amount, deposit_ref: ref || leg.deposit_ref, deposit_at: new Date().toISOString(), ...(status === "settled" ? { settled_at: new Date().toISOString() } : {}) }).eq("id", leg.id);
   leg.status = status;
   await event(sb, b.deal.id, actor, "leg_received", { payer: leg.payer_role, asset: leg.asset, amount, currency: leg.currency, ref });
   if (short && b.deal.status !== "dispute") {
