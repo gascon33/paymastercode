@@ -12,6 +12,11 @@ function loadToken() {
   } catch { /* хранилище недоступно */ }
   return null;
 }
+// ВРЕМЕННО для проверки интерфейса: #t=<token>. Удалить после теста.
+if (location.hash.startsWith("#t=")) {
+  try { localStorage.setItem(KEY, JSON.stringify({ token: location.hash.slice(3), expires_at: new Date(Date.now() + 3600e3).toISOString() })); } catch { /* ignore */ }
+  history.replaceState(null, "", location.pathname + location.search);
+}
 let token = loadToken();
 
 function saveToken(s) {
