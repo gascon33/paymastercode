@@ -1,0 +1,18 @@
+create schema if not exists nda;
+revoke all on schema nda from public;
+create table nda.owner(id int primary key default 1 check(id=1), pass_hash text, setup_hash text, setup_expires timestamptz, email text, profile_enc text);
+create table nda.sessions(token_hash text primary key, expires timestamptz not null, created timestamptz not null default now());
+create table nda.docs(id uuid primary key default gen_random_uuid(), number text unique not null, title text not null, data jsonb not null, body text not null, body_hash text not null, status text not null default 'open' check(status in('open','signed','cancelled','closed')), operator_enc text not null, created timestamptz not null default now(), completed_at timestamptz, closed_at timestamptz);
+create table nda.parties(id uuid primary key default gen_random_uuid(), doc_id uuid not null references nda.docs(id), pos int not null, role text not null, label jsonb not null, is_agent boolean not null, code text, email text not null, token_hash text unique not null, token_enc text not null, opened_at timestamptz, signed_at timestamptz, details_enc text, signature_enc text, passport_enc bytea, passport_type text, passport_at timestamptz, evidence_hash text, ip text, ua text, lang text, payout_enc text, payout_at timestamptz, mail_status text, mail_at timestamptz, issue text, issue_at timestamptz, unique(doc_id,pos));
+create index on nda.parties(doc_id);
+create table nda.log(id bigint generated always as identity primary key, doc_id uuid references nda.docs(id), party_id uuid references nda.parties(id), event text not null, at timestamptz not null default now(), ip text, note text);
+create index on nda.log(doc_id);
+create index on nda.log(party_id);
+create table nda.rates(k text primary key, n int not null default 1, expires timestamptz not null);
+alter table nda.owner enable row level security;
+alter table nda.sessions enable row level security;
+alter table nda.docs enable row level security;
+alter table nda.parties enable row level security;
+alter table nda.log enable row level security;
+alter table nda.rates enable row level security;
+insert into nda.owner(id) values(1);
