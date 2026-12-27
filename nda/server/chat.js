@@ -121,8 +121,8 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
 export const daily = key => !key ? null : (() => {
   const call = async (method, path, body) => { const r = await fetch('https://api.daily.co/v1' + path, { method, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); if (!r.ok) throw Error(`daily ${r.status} ${(await r.text()).slice(0, 200)}`); return r.json() }, name = url => new URL(url).pathname.slice(1), sec = d => Math.floor(+d / 1e3);
   return {
-    open: async (n, exp) => (await call('POST', '/rooms', { name: n, privacy: 'private', properties: { exp: sec(exp), eject_at_room_exp: true, start_video_off: true, enable_prejoin_ui: false, enable_chat: false, enable_screenshare: false, enable_people_ui: true, max_participants: 20, lang: 'user' } })).url,
-    pass: async (url, user, owner, exp) => (await call('POST', '/meeting-tokens', { properties: { room_name: name(url), user_name: user, is_owner: owner, exp: sec(exp), start_video_off: true } })).token,
+    open: async (n, exp) => (await call('POST', '/rooms', { name: n, privacy: 'private', properties: { exp: sec(exp), eject_at_room_exp: true, start_video_off: true, start_audio_off: true, start_audio_off: true, enable_prejoin_ui: false, enable_chat: false, enable_screenshare: false, enable_people_ui: true, max_participants: 20, lang: 'user' } })).url,
+    pass: async (url, user, owner, exp) => (await call('POST', '/meeting-tokens', { properties: { room_name: name(url), user_name: user, is_owner: owner, exp: sec(exp), start_video_off: true, start_audio_off: true, start_audio_off: true } })).token,
     close: url => call('DELETE', '/rooms/' + name(url)),
   };
 })();
