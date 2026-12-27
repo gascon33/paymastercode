@@ -53,7 +53,7 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
   async function docOf(me) { if (!me.member_id) return null; const [p] = await sql`select p.token_enc,p.signed_at from parties p join docs d on d.id=p.doc_id where p.member_id=${me.member_id} and d.kind='nda' and d.status in('open','signed') order by d.created desc limit 1`; return p ? { link: `${site}/#s=${await dec(p.token_enc)}`, signed: !!p.signed_at } : null }
   async function state(chat, me) { const all = await seatsOf(chat.id); return { link: admin(me) && chat.mode === 'deal' && !chat.deal_id && chat.link ? { ...chat.link, max: 2 + chat.link.S + chat.link.B, in: all.filter(s => !admin(s) && !s.gone_at && s.agreed_at).length, full: !freeOf(all, chat).length, old: past(chat) } : null, call: !!chat.room_exp && new Date(chat.room_exp) > new Date(), deal: admin(me) ? chat.deal_id : !!chat.deal_id, doc: await docOf(me), here: all.filter(s => s.seen_at && Date.now() - new Date(s.seen_at) < AWAY * 1e3).map(s => s.pos) } }
   async function view(chat, me) {
-    const all = await seatsOf(chat.id), a = admin(me), base = { id: a ? chat.id : undefined, number: chat.number, title: await dec(chat.title_enc), sample: chat.sample, open: chat.mode === 'open', me: { pos: me.pos, label: labelOf(me, all), code: me.code, admin: a, agreed: !!me.agreed_at }, video: !!video };
+    const all = await seatsOf(chat.id), a = admin(me), base = { id: a ? chat.id : undefined, number: chat.number, title: await dec(chat.title_enc), sample: chat.sample, open: chat.mode === 'open', me: { pos: me.pos, label: labelOf(me, all), code: me.code, admin: a, agreed: !!me.agreed_at, mail: a ? undefined : me.email, canMail: !a && !me.member_id }, video: !!video };
     if (!me.agreed_at) return base; await sql`update seats set seen_at=now(),seen_rev=${chat.rev} where id=${me.id}`;
     return { ...base, join: a ? await joinOf(chat) : undefined, seats: await seatsOut(all, me), rev: Number(chat.rev), msgs: await news(chat, me, -1), ...await state(chat, me) };
   }
@@ -89,13 +89,16 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
     async chatOpen(x, ctx) { const { me, chat } = await come(x, ctx); return view(chat, me) },
     async chatAgree(x, ctx) { const { me, chat } = await come(x, ctx); need(x.agree === true, 'agree'); await sql`update seats set agreed_at=coalesce(agreed_at,now()),ip=coalesce(ip,${ctx.ip}),lang=${isLang(x.lang, me.lang)} where id=${me.id}`; return view(chat, (await sql`select * from seats where id=${me.id}`)[0]) },
     async chatPoll(x, ctx) {
-      const { me, chat } = await seated(x, ctx), rev = Number(x.rev); need(Number.isSafeInteger(rev), 'not_found', 404); await sql`update seats set seen_at=now(),seen_rev=greatest(seen_rev,${chat.rev}),lang=${isLang(x.lang, me.lang)} where id=${me.id}`;
+      const { me, chat } = await seated(x, ctx), rev = Number(x.rev); need(Number.isSafeInteger(rev), 'not_found', 404); if (x.away !== true) await sql`update seats set seen_at=now(),seen_rev=greatest(seen_rev,${chat.rev}),lang=${isLang(x.lang, me.lang)} where id=${me.id}`; // вкладка в фоне - человек сообщения ещё не видел
+     
       return { rev: Number(chat.rev), ...(Number(chat.rev) > rev ? { msgs: await news(chat, me, rev), seats: await seatsOut(await seatsOf(chat.id), me) } : { msgs: [] }), ...await state(chat, me) };
     },
     async chatSend(x, ctx) {
       const { me, chat } = await seated(x, ctx), raw = String(x.text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').normalize('NFC').trim(); need(raw, 'chat_empty'); need(raw.length <= 1500, 'too_long'); await calm(me, 30, 60, 'text');
       const { text, hidden } = hide(raw), [co] = await sql`select chat_translate on_ from company`, on = !!translate && co.on_, m = await put(chat.id, me.id, 'text', text, null, on ? null : await enc({ none: true })); later(Promise.all([ring(chat, me, 'chat_new'), on && trans(m, text)])); return { hidden };
     },
+    // Почта для уведомлений - по желанию, пустая строка их отключает. Её видят только админ и PayMaster.
+    async chatMail(x, ctx) { const { me, chat } = await seated(x, ctx); need(!admin(me) && !me.member_id, 'closed'); const email = String(x.email || '').trim() ? isMail(x.email) : null; await sql`update seats set email=${email},mail_status=null,mailed_at=null where id=${me.id}`; await sql`update chats set rev=rev+1 where id=${chat.id}`; return { email } },
     async chatNda(x, ctx) { const { me, chat } = await seated(x, ctx); need(!admin(me) && !chat.deal_id && chat.mode === 'deal', 'closed'); await calm(me, 1, 600, 'nda'); await put(chat.id, me.id, 'nda'); later(ring(chat, me, 'chat_nda')); return { ok: true } },
     // Звонок: закрытая комната на 2 часа, вход только по пропуску, имя в звонке - роль и код.
     async chatCall(x, ctx) {
@@ -133,19 +136,24 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
     async chatPurge(x, { me }) { const c = await mine(x.chat, me); need(c.trashed_at, 'closed'); await shut(c); await sql`delete from chats where id=${c.id} and trashed_at is not null`; return { ok: true } },
   };
   const shut = async c => { if (c.room && video) await video.close(c.room).catch(e => console.error('video', e.message)) };
-  // Чат без подписанного NDA удаляется через 30 дней тишины, после закрытия сделки - тоже.
+  // Полная копия для ZIP: вся переписка и все участники, и ушедшие тоже. Без личных ссылок.
+  async function pack(c) {
+    const all = await seatsOf(c.id), me = { id: null, role: 'owner' }, ms = await sql`select * from messages where chat_id=${c.id} order by id`;
+    return { number: c.number, title: await dec(c.title_enc), sample: c.sample, created: c.created, seats: all.map(s => ({ label: labelOf(s, all), actor: admin(s) ? s.role : undefined, code: s.code, email: s.email, joined: s.agreed_at, gone: s.gone_at })), msgs: await Promise.all(ms.map(m => msgOut(m, all.find(s => s.id === m.seat_id), me, all))) };
+  }
+  // Чат без подписанного NDA через 30 дней тишины закрывается и уходит в архив «На удаление», после закрытия сделки - тоже.
   async function tick() {
     for (const c of await sql`select id,room from chats where room_exp<now()`) { await shut(c); await sql`update chats set room=null,room_exp=null where id=${c.id} and room_exp<now()` }
-    for (const c of await sql`select c.* from chats c where c.last_at<now()-interval '30 days' and not exists(select 1 from deals d join docs n on n.deal_id=d.id and n.kind='nda' and n.status='signed' where d.id=c.deal_id and d.status='open')`) { await shut(c); await sql`delete from chats where id=${c.id}` }
+    for (const c of await sql`select c.* from chats c where c.trashed_at is null and c.last_at<now()-interval '30 days' and not exists(select 1 from deals d join docs n on n.deal_id=d.id and n.kind='nda' and n.status='signed' where d.id=c.deal_id and d.status='open')`) { await shut(c); await sql`update chats set trashed_at=now(),room=null,room_exp=null where id=${c.id}` }
   }
   async function list(role) {
-    const r = await sql`select c.id,c.number,c.title_enc,c.sample,c.deal_id,c.created,c.last_at,c.trashed_at trashed,(select count(*)::int from messages m where m.chat_id=c.id and m.seat_id is distinct from s.id and m.no>coalesce(s.seen_rev,0)) unread from chats c left join seats s on s.chat_id=c.id and s.role=${role} where (${role === 'owner'} or c.trashed_at is null) and not exists(select 1 from deals d where d.id=c.deal_id and d.trashed_at is not null) order by c.last_at desc limit 200`;
+    const r = await sql`select c.id,c.number,c.title_enc,c.sample,c.deal_id,c.created,c.last_at,c.trashed_at trashed,c.zip_at zipped,(select count(*)::int from messages m where m.chat_id=c.id and m.seat_id is distinct from s.id and m.no>coalesce(s.seen_rev,0)) unread from chats c left join seats s on s.chat_id=c.id and s.role=${role} where (${role === 'owner'} or c.trashed_at is null) and not exists(select 1 from deals d where d.id=c.deal_id and d.trashed_at is not null) order by c.last_at desc limit 200`;
     return Promise.all(r.map(async ({ title_enc, ...c }) => ({ ...c, title: await dec(title_enc) })));
   }
   // NDA создан из чата: участники те же, если почта не менялась. Коды агентов остаются прежними.
   const seatsFor = async id => { if (!id) return []; uuid(id); const [c] = await sql`select c.id from chats c left join deals d on d.id=c.deal_id where c.id=${id} and c.mode='deal' and c.trashed_at is null and (c.deal_id is null or d.status='cancelled')`; need(c, 'closed'); return (await seatsOf(id)).filter(s => !admin(s) && !s.gone_at) };
   async function bind(q, id, deal, pairs) { await q`update chats set deal_id=${deal} where id=${id}`; await q`update seats set member_id=null where chat_id=${id}`; for (const [seat, member] of pairs) await q`update seats s set member_id=m.id,email=coalesce(s.email,m.email) from members m where m.id=${member} and s.id=${seat} and s.chat_id=${id}`; await put(id, null, 'sent', null, q) }
-  return { both, own, tick, list, seatsFor, bind };
+  return { both, own, tick, list, seatsFor, bind, pack };
 }
 // Видеозвонок через Daily. Ключ лежит в секретах Supabase, участники видят только пропуск на один звонок.
 export const daily = key => !key ? null : (() => {

@@ -126,8 +126,22 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
       return { ok: true };
     },
   };
+  // Подпись с телефона: компьютер показывает код, телефон отдаёт рисунок подписи. Ни документа, ни имени за кодом нет.
+  Object.assign(actions, {
+    async padNew(_, { ip }) { await rate('pad' + ip, 30, 3600); await sql`delete from pads where expires<now()`; const k = token(); await sql`insert into pads(k,expires) values(${await sha(k)},now()+interval '10 minutes')`; return { k } },
+    async padPut(x) { const s = signature(x.signature), r = await sql`update pads set sig_enc=${await enc(s)} where k=${await sha(String(x.k || ''))} and expires>now() and sig_enc is null returning k`; need(r.length, 'pad', 404); return { ok: true } },
+    async padGet(x) { const k = await sha(String(x.k || '')), [r] = await sql`select sig_enc from pads where k=${k} and expires>now()`; need(r, 'pad', 404); if (!r.sig_enc) return {}; await sql`delete from pads where k=${k}`; return { signature: await dec(r.sig_enc) } },
+  });
   const own = {
     ...D.own, ...H.own,
+    // Всё для ZIP одним ответом: чат, подписанные документы, участники, журнал. Паспортов и реквизитов здесь нет.
+    async pack(x, ctx) {
+      const boss = ctx.me.role === 'owner', id = x.deal || x.chat; need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404);
+      const [c] = x.deal ? await sql`select * from chats where deal_id=${id} order by created desc limit 1` : await sql`select * from chats where id=${id} and (${boss} or trashed_at is null)`; need(c || x.deal, 'not_found', 404);
+      const did = x.deal || c.deal_id, deal = did && await D.own.deal({ id: did }, ctx), docs = []; if (deal) for (const d of await sql`select * from docs where deal_id=${did} and status in('signed','closed','replaced') order by created`) { const v = await ownerView(d); docs.push({ ...v, parties: v.parties.map(({ link, ip, ...p }) => p) }) }
+      return { deal: deal || null, docs, chat: c ? await H.pack(c) : null };
+    },
+    async packed(x, { me, ip }) { const id = x.deal || x.chat; need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); if (x.deal) { const r = await sql`update deals set zip_at=now() where id=${id} returning id`; need(r.length, 'not_found', 404); await sql`insert into log(deal_id,event,ip,actor) values(${id},'zip',${ip},${me.role})`; await sql`update chats set zip_at=now() where deal_id=${id}` } else { await sql`update chats set zip_at=now() where id=${id}`; await sql`insert into log(event,ip,note,actor) select 'zip',${ip},number,${me.role} from chats where id=${id}` } return { ok: true } },
     async logout(_, { auth }) { await sql`delete from sessions where token_hash=${await sha(auth)}`; return { ok: true } },
     async check() { return { ok: true } },
     async settings(_, { me }) {
@@ -195,7 +209,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
   const run = async (x, ctx) => {
     if (x?.action === 'check' && String(ctx.auth).startsWith('tk.')) { need(await isTicket(ctx.auth), 'login', 401); return { ok: true } }
     if (Object.hasOwn(H.both, x?.action)) { if (x.action !== 'chatPoll') await rate('chat' + ctx.ip, 300, 300); if (x.action === 'chatJoin') await rate('join' + ctx.ip, 20, 900); return H.both[x.action](x, ctx) }
-    if (Object.hasOwn(actions, x?.action)) { await rate('ip' + ctx.ip, 240, 300); return actions[x.action](x, ctx) }
+    if (Object.hasOwn(actions, x?.action)) { await rate(x.action === 'padGet' ? 'pg' + ctx.ip : 'ip' + ctx.ip, x.action === 'padGet' ? 900 : 240, 300); return actions[x.action](x, ctx) }
     need(Object.hasOwn(own, x?.action), 'not_found', 404); const me = await who(ctx.auth); return own[x.action](x, { ...ctx, me });
   };
   run.tick = async () => { const r = await D.tick(); await H.tick(); return r };
