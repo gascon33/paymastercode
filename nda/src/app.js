@@ -2,14 +2,16 @@ import { LANGS, ALL, ROLES, LAWS, SAMPLE, WORDS, RTL, EMAIL, normalize, bodyText
 import { T, ERR, C } from './i18n.js';
 import { DC, DT, DE } from './deal-i18n.js';
 import { num } from './deal-text.js';
-import { wizard, dealRow, dirty, curSel, fmt, isArc, archive, openDeals } from './deal.js';
-Object.assign(ERR, DE);
+import { chatPage, chatRow, openChats } from './chat.js';
+import { CH, CE } from './chat-i18n.js';
+import { wizard, dealRow, newChat, dirty, curSel, fmt, isArc, archive, openDeals } from './deal.js';
+Object.assign(ERR, DE, CE);
 export const root = document.getElementById('app'); const top = document.getElementById('top'), dlg = document.getElementById('dlg');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' };
-let session = store('pmc-nda'); const keep = s => { session = s; store('pmc-nda', s) };
-export let lang = 'en', c = C.en; let tok = '', busy = false;
+export let session = store('pmc-nda'); const keep = s => { session = s; store('pmc-nda', s) };
+export let lang = 'en', c = C.en; let tok = '', busy = false, next = ''; export const tokOf = () => tok;
 const setLang = l => { lang = ALL.includes(l) ? l : 'en'; c = C[lang]; document.documentElement.lang = lang; document.documentElement.dir = RTL(lang) ? 'rtl' : 'ltr' };
 const browserLang = () => store('pmc-lang') || (navigator.languages || [navigator.language || 'en']).map(x => x.slice(0, 2)).find(x => ALL.includes(x)) || 'en';
 export const f = (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k]);
@@ -41,7 +43,7 @@ export function paper(v, l, me) {
   const person = p => { const q = p.mine && me ? me : p.details, open = q && (q.name || q.company); return `<li><div><b>${esc(of(p.label, l))}${code(p)}</b>${open ? `<span dir="auto">${q.kind === 'company' ? `${esc(q.company || '…')}${q.reg ? `, ${w.reg} ${esc(q.reg)}` : ''}<br>${w.represented} ${esc(q.name || '…')}${q.position ? `, ${esc(q.position)}` : ''}` : esc(q.name)}${q.address || q.country ? `<br>${esc([q.address, q.country].filter(Boolean).join(', '))}` : ''}</span>` : ''}</div>${p.signature ? `<img src="${esc(p.signature)}" alt="">` : `<em>${p.sample ? SAMPLE[l].split(' · ')[0] : p.signed ? w.signed : w.awaiting}</em>`}</li>` };
   return `<article class="paper" lang="${l}" dir="${RTL(l) ? 'rtl' : 'ltr'}"><header><b>PayMasterCode</b><span>${esc(v.number)}</span></header><h1>${esc(t.heading)}</h1><p class="sub">${esc(t.title)}</p>${t.clauses.map(([h, x], i) => `<h2>${i + 1}. ${esc(h)}</h2><p>${esc(x)}</p>`).join('')}<h2>${w.sheet}</h2><ol class="people">${v.parties.map(person).join('')}${person({ label: { [l]: 'PayMaster · ' + w.operator }, details: v.operator, signature: v.operator?.signature, signed: v.kind === 'com' || v.kind === 'pay' ? v.accepted : true, sample: !v.operator && (v.sample ?? true) && !(v.kind !== 'nda' && v.kind && !v.accepted) })}</ol></article>`;
 }
-const head = (right = '', change) => { if (!keepToast) $('#toast').hidden = true; keepToast = false; top.hidden = false; top.innerHTML = `<div class="brand" dir="ltr">PayMaster<i>Code</i></div><div class="right">${right}${langSel('lg', lang)}</div>`; $('#lg').onchange = e => { setLang(e.target.value); store('pmc-lang', lang); change() } };
+export const head = (right = '', change) => { if (!keepToast) $('#toast').hidden = true; keepToast = false; top.hidden = false; top.innerHTML = `<div class="brand" dir="ltr">PayMaster<i>Code</i></div><div class="right">${right}${langSel('lg', lang)}</div>`; $('#lg').onchange = e => { setLang(e.target.value); store('pmc-lang', lang); change() } };
 async function pdf(v) {
   const { makePdf } = await import('./pdf.js'), file = new File([await makePdf(v, lang, async n => { const r = await fetch(`/f/${n}.ttf`).catch(() => null); if (!r?.ok) throw new ApiError('network_down'); return r.arrayBuffer() })], v.number + '.pdf', { type: 'application/pdf' });
   const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
@@ -150,14 +152,14 @@ async function setup(key) {
 }
 
 // ---------- кабинет
-export let S = null; const enter = async () => { S = await api('settings'); inside(1); setLang(store('pmc-lang') || S.me.lang); if (lang !== S.me.lang) api('setLang', { lang }).catch(() => { }); home() };
+export let S = null; const enter = async () => { S = await api('settings'); inside(1); setLang(store('pmc-lang') || S.me.lang); if (lang !== S.me.lang) api('setLang', { lang }).catch(() => { }); if (next) { const id = next; next = ''; try { return await chatPage(id) } catch (e) { toast(say(e)); keepToast = true } } home() };
 export const ownerHead = again => { head(`<button class="tl" id="tp">${c.settings}</button>`, () => { api('setLang', { lang }).catch(() => { }); again() }); $('#tp').onclick = () => run(null, settings) };
 export async function home() {
   tok = ''; document.title = c.cab + ' · PayMasterCode'; ownerHead(home); load(); let r; try { S = await api('settings'); r = await api('list') } catch (e) { if (e.message !== 'login') { root.innerHTML = `<section class="card center"><p>${say(e)}</p><button class="main" id="again">${c.retry}</button></section>`; $('#again').onclick = home } return }
   const real = !S.test, lock = !S.company.signed;
-  const D = DC[lang], act = r.deals.filter(x => !isArc(x)), old = r.docs.map(d => `<li><button data-id="${d.id}"><span><b dir="auto">${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${c['st_' + d.status]}<small>${d.issues ? c.hasIssue : `${d.signed} / ${d.total}`}</small></span></button></li>`).join('');
-  root.innerHTML = `<section class="card tmode ${real ? '' : 'on'}"><label><b>${D.tm}</b><input type="checkbox" role="switch" id="tm" ${real ? '' : 'checked'} ${lock ? 'disabled' : ''}></label><p>${real ? D.tmOff : D.tmP}</p>${lock ? `<p>${D.tmL}</p>${S.me.role === 'owner' && !S.pm ? `<button class="inl" id="inv">${c.inviteT}</button>` : ''}` : ''}</section><button class="main big" id="new">${real ? D.newDeal : D.newSample}</button>${act.length ? `<ul class="docs">${act.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}<button class="ghost" id="arc">${D.arc}${act.length < r.deals.length ? ` · ${r.deals.length - act.length}` : ''}</button>`;
-  $('#tm').onchange = e => run(null, async () => { try { await api('setTest', { on: e.target.checked }) } finally { home() } }); $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); openDeals(); $('#arc').onclick = e => run(e.target, archive);
+  const D = DC[lang], act = r.deals.filter(x => !isArc(x)), chats = r.chats.filter(x => !x.trashed), arcN = r.deals.length - act.length + r.chats.length - chats.length, old = r.docs.map(d => `<li><button data-id="${d.id}"><span><b dir="auto">${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${c['st_' + d.status]}<small>${d.issues ? c.hasIssue : `${d.signed} / ${d.total}`}</small></span></button></li>`).join('');
+  root.innerHTML = `<section class="card tmode ${real ? '' : 'on'}"><label><b>${D.tm}</b><input type="checkbox" role="switch" id="tm" ${real ? '' : 'checked'} ${lock ? 'disabled' : ''}></label><p>${real ? D.tmOff : D.tmP}</p>${lock ? `<p>${D.tmL}</p>${S.me.role === 'owner' && !S.pm ? `<button class="inl" id="inv">${c.inviteT}</button>` : ''}` : ''}</section><button class="main big" id="new">${real ? D.newDeal : D.newSample}</button><button class="ghost gapb" id="nc">${CH[lang].mk}</button>${chats.length ? `<h3>${CH[lang].chats}</h3><ul class="docs">${chats.map(chatRow).join('')}</ul><h3>${D.deals}</h3>` : ''}${act.length ? `<ul class="docs">${act.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}<button class="ghost" id="arc">${D.arc}${arcN ? ` · ${arcN}` : ''}</button>`;
+  $('#tm').onchange = e => run(null, async () => { try { await api('setTest', { on: e.target.checked }) } finally { home() } }); $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); openDeals(); openChats(r.chats); $('#nc').onclick = newChat; $('#arc').onclick = e => run(e.target, archive);
 }
 async function settings() {
   S = await api('settings'); const t = T[lang], pm = S.pm, co = S.company, owner = S.me.role === 'owner', q = co.details; ownerHead(settings); scrollTo(0, 0);
@@ -202,5 +204,5 @@ export const payList = r => { const t = T[lang]; return ask(`<h2>${c.payout}</h2
 // Копия без имён агентов: в таком виде документ видят участники.
 const pub = v => v.kind === 'pay' ? { ...v, parties: v.parties.map(p => ({ ...p, mine: true })) } : ({ ...v, parties: v.parties.map(p => p.agent ? { ...p, details: null, signature: null } : p) });
 addEventListener('beforeunload', e => { if (dirty() || (tok && mine.name && view && !view.parties.find(p => p.mine)?.signed)) e.preventDefault() });
-function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (h.has('cab')) { history.replaceState(null, '', '/'); if (!session) return login() } else if (!session || !inside()) return start(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
+function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('c')) { tok = h.get('c'); setLang(browserLang()); head('', route); load(); chatPage().catch(e => root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`) } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (h.has('cab') || h.get('chat')) { next = h.get('chat') || ''; history.replaceState(null, '', '/'); if (!session) return login() } else if (!session || !inside()) return start(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
 addEventListener('hashchange', route); route();

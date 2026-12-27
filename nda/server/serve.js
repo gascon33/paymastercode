@@ -1,5 +1,6 @@
 // Общая обвязка Edge Function: одна и та же для живого сайта и тестовой копии, отличаются только настройки.
 import { makeApi, UserError } from './core.js';
+import { daily } from './chat.js';
 export function serve({ postgres, env, name, schema, key, main, sites, test = false }) {
   const sql = postgres(env('SUPABASE_DB_URL'), { max: 3, idle_timeout: 20, prepare: false, connection: { search_path: schema } });
   // Письма отправляет отдельная функция <name>-mail по внутреннему ключу.
@@ -7,11 +8,14 @@ export function serve({ postgres, env, name, schema, key, main, sites, test = fa
     const r = await fetch(`${env('SUPABASE_URL')}/functions/v1/${name}-mail`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-internal': k }, body: JSON.stringify({ type, m: test ? { ...m, test } : m }) });
     if (!r.ok) throw Error('mail ' + r.status); return (await r.json()).sent;
   }
+  // Сообщения чата переводит та же функция сайта, что и тексты NDA. Работа в фоне не задерживает ответ.
+  const translate = async (texts, ticket) => { const r = await fetch(main + '/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': ticket }, body: JSON.stringify({ texts, chat: true }) }); if (!r.ok) throw Error('translate ' + r.status); return r.json() };
+  const later = p => { p = p.catch(e => console.error('later', e.message)); globalThis.EdgeRuntime?.waitUntil?.(p) }, video = daily(env('DAILY_API_KEY'));
   const apis = new Map; let inner = '';
   async function ready(site) {
     if (apis.has(site)) return apis.get(site);
     const [s] = await sql`select decrypted_secret v, encode(sha256(convert_to(${name + '-mail|'} || decrypted_secret, 'UTF8')), 'hex') m from vault.decrypted_secrets where name=${key}`; if (!s) throw Error('no file key');
-    inner = s.m; const api = makeApi({ sql, secret: s.v, site, mail: (type, m) => letter(s.m, type, m) }); apis.set(site, api); return api;
+    inner = s.m; const api = makeApi({ sql, secret: s.v, site, translate, video, later, mail: (type, m) => letter(s.m, type, m) }); apis.set(site, api); return api;
   }
   const out = (s, o) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   return async r => {

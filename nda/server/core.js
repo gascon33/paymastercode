@@ -2,8 +2,9 @@
 import { normalize, bodyText, readBody } from '../src/text.js';
 import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature } from './util.js';
 import { deals, payoutOf } from './deal.js';
+import { chats } from './chat.js';
 export { UserError };
-export function makeApi({ sql, secret, mail, site }) {
+export function makeApi({ sql, secret, mail, site, translate, video, later = p => void p.catch(e => console.error('later', e.message)) }) {
   const { encB, decB, enc, dec } = box(secret);
   const log = (q, doc, party, event, ip, note = null, actor = null) => q`insert into log(doc_id,party_id,event,ip,note,actor) values(${doc},${party},${event},${ip},${note},${actor})`;
   async function rate(k, n, sec) {
@@ -13,6 +14,8 @@ export function makeApi({ sql, secret, mail, site }) {
   }
   async function newSession(admin, q = sql) { const t = token(); await q`delete from sessions where expires<now()`; await q`insert into sessions(token_hash,expires,admin_id) values(${await sha(t)},now()+interval '14 days',${admin})`; return { session: t } }
   async function who(auth) { need(auth, 'login', 401); const [a] = await sql`select a.* from sessions s join admins a on a.id=s.admin_id where s.token_hash=${await sha(auth)} and s.expires>now()`; need(a, 'login', 401); return a }
+  // Пропуск на 2 минуты, по которому сервер сам обращается к переводчику.
+  const ticket = async exp => `tk.${exp}.${await sha(`${secret}|translate|${exp}`)}`, isTicket = async t => { const [, exp] = String(t || '').split('.'); return /^\d{13}$/.test(exp || '') && Number(exp) > Date.now() && same(await ticket(exp), t) };
   async function bySetup(code) { const [a] = await sql`select * from admins where setup_hash=${await sha(String(code || ''))} and setup_expires>now()`; need(a, 'setup', 404); return a }
 
   const link = t => `${site}/#s=${t}`;
@@ -34,7 +37,8 @@ export function makeApi({ sql, secret, mail, site }) {
   }
   const getDoc = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [d] = await sql`select * from docs where id=${id}`; need(d, 'not_found', 404); return d };
   const partiesOf = id => sql`select id,doc_id,member_id,required,pos,role,label,is_agent,code,email,lang,token_enc,opened_at,signed_at,details_enc,signature_enc,passport_type,passport_at,(passport_enc is not null) has_passport,evidence_hash,ip,payout_enc,payout_at,mail_status,mail_at,issue,issue_at from parties where doc_id=${id} order by pos`;
-  const D = deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site });
+  const H = chats({ sql, enc, dec, who, mail, site, video, later, translate: translate && (async texts => translate(texts, await ticket(Date.now() + 12e4))) });
+  const D = deals({ chat: H, sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site });
   const base = d => ({ kind: d.kind, deal: d.deal_id, id: d.id, number: d.number, data: d.kind === 'pay' ? { ...d.data, terms: undefined } : d.data, sample: !!d.data.sample, text: readBody(d.body, d.data.langs), hash: d.body_hash, status: d.status, created: d.created, completed: d.completed_at });
 
   // Что видит участник: до последней подписи чужие данные не отдаются вообще, агенты закрыты всегда.
@@ -123,7 +127,7 @@ export function makeApi({ sql, secret, mail, site }) {
     },
   };
   const own = {
-    ...D.own,
+    ...D.own, ...H.own,
     async logout(_, { auth }) { await sql`delete from sessions where token_hash=${await sha(auth)}`; return { ok: true } },
     async check() { return { ok: true } },
     async settings(_, { me }) {
@@ -148,7 +152,7 @@ export function makeApi({ sql, secret, mail, site }) {
       if (JSON.stringify(old) === JSON.stringify(d)) return { signed: !!c.signed_at };
       await sql`update company set details_enc=${await enc(d)},signature_enc=null,signed_at=null,updated_at=now()`; await log(sql, null, null, 'company_changed', ip, null, me.role); await notify('company_changed', null, { only: 'paymaster' }); return { signed: false };
     },
-    async list(_, { me }) { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list(me.role === 'owner') } },
+    async list(_, { me }) { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list(me.role === 'owner'), chats: await H.list(me.role) } },
     async create(x, { ip, me }) {
       const [c] = await sql`select * from company`, op = c.signed_at ? { ...await dec(c.details_enc), signature: await dec(c.signature_enc) } : null;
       let data; try { data = normalize(x.data) } catch (e) { throw new UserError(e.message.startsWith('v:') ? e.message : 'server') } if (!op) data.sample = true;
@@ -188,8 +192,10 @@ export function makeApi({ sql, secret, mail, site }) {
   const one = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [p] = await sql`select * from parties where id=${id} and ${kept()}`; need(p, 'not_found', 404); return p };
 
   const run = async (x, ctx) => {
+    if (x?.action === 'check' && String(ctx.auth).startsWith('tk.')) { need(await isTicket(ctx.auth), 'login', 401); return { ok: true } }
+    if (Object.hasOwn(H.both, x?.action)) { if (x.action !== 'chatPoll') await rate('chat' + ctx.ip, 300, 300); return H.both[x.action](x, ctx) }
     if (Object.hasOwn(actions, x?.action)) { await rate('ip' + ctx.ip, 240, 300); return actions[x.action](x, ctx) }
     need(Object.hasOwn(own, x?.action), 'not_found', 404); const me = await who(ctx.auth); return own[x.action](x, { ...ctx, me });
   };
-  run.tick = D.tick; return run;
+  run.tick = async () => { const r = await D.tick(); await H.tick(); return r }; return run;
 }

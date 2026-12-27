@@ -1,0 +1,9 @@
+-- Чат до NDA: участники под ролями и кодами, сообщения зашифрованы, контакты скрыты ещё до записи.
+create table nda.chats(id uuid primary key default gen_random_uuid(), number text unique not null, title_enc text not null, sample boolean not null, rev bigint not null default 0, deal_id uuid references nda.deals(id), room text, room_exp timestamptz, last_at timestamptz not null default now(), created timestamptz not null default now(), trashed_at timestamptz);
+create index on nda.chats(deal_id);
+create table nda.seats(id uuid primary key default gen_random_uuid(), chat_id uuid not null references nda.chats(id) on delete cascade, pos int not null, role text not null check(role in('seller','buyer','agent','owner','paymaster')), grp text check(grp in('S1','S2','B1','B2')), rep boolean not null default false, code text, email text, lang text not null default 'en', token_hash text unique, token_enc text, agreed_at timestamptz, ip text, seen_at timestamptz, seen_rev bigint not null default 0, mailed_at timestamptz, mail_status text, member_id uuid references nda.members(id) on delete set null);
+create index on nda.seats(chat_id); create index on nda.seats(member_id);
+create unique index seats_admin on nda.seats(chat_id,role) where role in('owner','paymaster');
+create table nda.messages(id bigint generated always as identity primary key, chat_id uuid not null references nda.chats(id) on delete cascade, seat_id uuid references nda.seats(id) on delete cascade, kind text not null check(kind in('text','nda','sent','call')), text_enc text, tr_enc text, no bigint not null, rev bigint not null, at timestamptz not null default now());
+create index on nda.messages(chat_id,rev); create index on nda.messages(seat_id);
+alter table nda.chats enable row level security; alter table nda.seats enable row level security; alter table nda.messages enable row level security;

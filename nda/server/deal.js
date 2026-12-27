@@ -13,14 +13,14 @@ export function payoutOf(x) {
   if (net === 'USDT TRC-20') need(/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(w), 'wallet'); if (['USDT ERC-20', 'USDT BEP-20'].includes(net)) need(/^0x[0-9a-fA-F]{40}$/.test(w), 'wallet');
   return o;
 }
-export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site }) {
+export function deals({ chat, sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site }) {
   const uuid = id => need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404);
   const getDeal = async (id, trash) => { uuid(id); const [d] = await sql`select * from deals where id=${id}`; need(d && (trash || !d.trashed_at), 'not_found', 404); return d };
   const live = d => need(d.status === 'open', 'closed');
   const membersOf = id => sql`select * from members where deal_id=${id} order by created,role desc,grp,rep desc,id`;
   const docsOf = id => sql`select id,number,kind,status,data,member_id,due_at,pm_at,created,completed_at from docs where deal_id=${id} order by created,number`;
   const dlog = (q, deal, doc, party, event, ip, note, actor) => q`insert into log(deal_id,doc_id,party_id,event,ip,note,actor) values(${deal},${doc},${party},${event},${ip},${note ?? null},${actor ?? null})`;
-  const freshCode = async deal => { const used = new Set((await sql`select code from members where deal_id=${deal}`).map(x => x.code)); return () => { let c; do c = 'AG-' + String(100 + crypto.getRandomValues(new Uint32Array(1))[0] % 900); while (used.has(c)); used.add(c); return c } };
+  const freshCode = async (deal, busy = []) => { const used = new Set([...busy, ...(await sql`select code from members where deal_id=${deal}`).map(x => x.code)]); return () => { let c; do c = 'AG-' + String(100 + crypto.getRandomValues(new Uint32Array(1))[0] % 900); while (used.has(c)); used.add(c); return c } };
   const number = (kind, sample) => (sample ? 'TEST-' : '') + { nda: 'NDA-', com: 'COM-', pay: 'PAY-' }[kind] + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + token().replace(/[^A-Z0-9]/gi, '').slice(0, 5).toUpperCase();
   // Последние действующие данные участника: реквизиты с учётом замены через 24 часа.
   async function settle(member) { await sql`update parties set payout_enc=change_enc,payout_at=change_at,change_enc=null,change_at=null,change_ok=null where member_id=${member} and change_ok < now() - interval '24 hours'` }
@@ -92,15 +92,17 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
     const out = docs.map(x => ({ id: x.id, number: x.number, kind: x.kind, status: x.status, member: x.member_id, due: x.due_at, accepted: x.pm_at, created: x.created, completed: x.completed_at, terms: x.kind === 'com' ? x.data.terms : undefined, share: x.data.share, fee: x.data.fee, group: x.data.group, parties: ps.filter(p => p.doc_id === x.id).map(p => ({ id: p.id, label: p.label, code: p.code, signed: p.signed_at, opened: p.opened_at, required: p.required, mail: p.mail_status, issue: !!p.issue })) }));
     const changes = ps.filter(p => p.change).map(p => ({ party: p.id, code: p.code, at: p.change_at, ok: p.change_ok }));
     const events = await sql`select l.event,l.at,l.note,l.actor,p.label,p.code,d.number from log l left join parties p on p.id=l.party_id left join docs d on d.id=l.doc_id where l.deal_id=${d.id} or d.deal_id=${d.id} order by l.id desc limit 200`;
-    return { id: d.id, number: d.number, data: d.data, sample: !!d.data.sample, status: d.status, trashed: d.trashed_at, created: d.created, next: d.next_at, operator: !!op, members, docs: out, dist: d.dist, payments: (await paymentsOf(d.id)).map(p => payOut(p, true)), lines: (await linesOf(d.id)).map(lineOut), changes, events, stop: await blockers(d.id) };
+    const [ch] = await sql`select id from chats where deal_id=${d.id} and trashed_at is null limit 1`;
+    return { id: d.id, chat: ch?.id, number: d.number, data: d.data, sample: !!d.data.sample, status: d.status, trashed: d.trashed_at, created: d.created, next: d.next_at, operator: !!op, members, docs: out, dist: d.dist, payments: (await paymentsOf(d.id)).map(p => payOut(p, true)), lines: (await linesOf(d.id)).map(lineOut), changes, events, stop: await blockers(d.id) };
   }
 
   const own = {
     async dealCreate(x, { ip, me }) {
-      const op = await opOf(), test = !op || (typeof x.test === 'boolean' ? x.test : me.test_mode), data = v(() => normalize({ ...x.data, v: 2, test })); if (test) data.sample = true;
+      const op = await opOf(), test = !op || (typeof x.test === 'boolean' ? x.test : me.test_mode), data = v(() => normalize({ ...x.data, v: 2, test })); if (test) data.sample = true; const seats = await chat.seatsFor(x.chat), pairs = [];
       const no = number('nda', data.sample), people = data.parties, id = await sql.begin(async q => {
         const [deal] = await q`insert into deals(number,title,data) values(${no.replace('NDA-', 'D-')},${data.title[me.lang] || data.title.en},${q.json({ title: data.title, essence: data.essence, groups: data.groups, sample: !!data.sample, years: data.years, lawKey: data.lawKey })}) returning *`;
-        const code = await freshCode(deal.id); for (const p of people) { p.code = p.agent ? code() : null; const [m] = await q`insert into members(deal_id,role,grp,rep,code,email,lang) values(${deal.id},${p.role},${p.group},${p.rep},${p.code},${p.email},${p.lang}) returning id`; p.member = m.id }
+        const code = await freshCode(deal.id, seats.map(s => s.code)); for (const p of people) { const s = seats.find(s => s.id === p.seat && s.role === p.role && s.grp === p.group && s.email === p.email); p.code = p.agent ? s?.code || code() : null; const [m] = await q`insert into members(deal_id,role,grp,rep,code,email,lang) values(${deal.id},${p.role},${p.group},${p.rep},${p.code},${p.email},${p.lang}) returning id`; p.member = m.id; if (s) pairs.push([s.id, m.id]) }
+        if (x.chat) await chat.bind(q, x.chat, deal.id, pairs);
         const pub = { ...data, parties: people.map(p => ({ label: p.label, agent: p.agent, code: p.code })) }, d = await make(q, deal, 'nda', pub, people, { operator: test ? null : op, no }); await dlog(q, deal.id, d.id, null, 'created', ip, null, me.role); return d;
       });
       const d = await getDoc(id.id); await mailAll(d); await notify('sent', d); return dealView(await getDeal(d.deal_id));
@@ -181,7 +183,7 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
       need(me.role === 'owner', 'forbidden', 403); uuid(x.id);
       await sql.begin(async q => {
         const [deal] = await q`select id from deals where id=${x.id} and trashed_at is not null for update`; need(deal, 'closed'); const docs = q`select id from docs where deal_id=${deal.id}`;
-        await q`delete from log where deal_id=${deal.id} or doc_id in(${docs}) or party_id in(select id from parties where doc_id in(${docs}))`; await q`delete from payments where deal_id=${deal.id}`; await q`delete from parties where doc_id in(${docs})`;
+        await q`delete from log where deal_id=${deal.id} or doc_id in(${docs}) or party_id in(select id from parties where doc_id in(${docs}))`; await q`delete from payments where deal_id=${deal.id}`; await q`delete from chats where deal_id=${deal.id}`; await q`delete from parties where doc_id in(${docs})`;
         await q`delete from docs where deal_id=${deal.id}`; await q`delete from members where deal_id=${deal.id}`; await q`delete from deals where id=${deal.id}`;
       });
       return { ok: true };

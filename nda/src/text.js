@@ -177,7 +177,7 @@ export function normalizeDeal(raw) {
   const clean = (s, min, max, code, arg) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); if (s.length < min) bad(code, arg); if (s.length > max) bad('long', arg); return s };
   const pair = (o, min, max, code) => Object.fromEntries(ALL.map(l => [l, clean(o?.[l], min, max, code, l)]));
   const y = Number(raw.years); if (!Number.isInteger(y) || y < 1 || y > 15) bad('years'); if (!Object.hasOwn(LAWS, raw.lawKey)) bad('law');
-  const seen = new Set, mail = (p, who) => { const e = String(p?.email || '').trim().toLowerCase(); if (!EMAIL.test(e) || e.length > 200) bad('email', who); if (seen.has(e) && !raw.test) bad('twice', e); seen.add(e); return { email: e, lang: ALL.includes(p.lang) ? p.lang : 'en' } };
+  const seen = new Set, mail = (p, who) => { const e = String(p?.email || '').trim().toLowerCase(); if (!EMAIL.test(e) || e.length > 200) bad('email', who); if (seen.has(e) && !raw.test) bad('twice', e); seen.add(e); return { email: e, lang: ALL.includes(p.lang) ? p.lang : 'en', ...(p.seat ? { seat: String(p.seat) } : {}) } };
   const parties = ['seller', 'buyer'].map(r => ({ role: r, agent: false, group: null, rep: false, required: true, label: MAINS[r], ...mail(raw[r], MAINS[r].en) }));
   const groups = GROUPS.filter(g => raw.groups?.[g]?.length); if (!groups.length) bad('groups'); for (const x of ['S', 'B']) if (groups.includes(x + 2) && !groups.includes(x + 1)) bad('groups');
   for (const g of groups) raw.groups[g].forEach((p, i) => parties.push({ role: 'agent', agent: true, group: g, rep: !i, required: !i, label: agentLabel(g, groups, !i), ...mail(p, agentLabel(g, groups, !i).en) }));
