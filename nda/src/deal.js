@@ -16,7 +16,7 @@ const person = () => ({ email: '', lang: 'en' }), fresh = () => ({ step: 1, raw:
 export const newChat = () => { setW({ ...fresh(), step: 2, chatNew: true }); wizard() };
 // NDA из чата: участники готовы, у каждого помечено его место в чате.
 export function ndaFrom(v, essence, note) {
-  const at = s => ({ email: s.email, lang: s.lang, seat: s.id }), g = {}; for (const s of v.seats) if (s.role === 'agent') (g[s.group] ??= []).push(at(s));
+  const at = s => s ? { email: s.email || '', lang: s.lang, seat: s.id } : person(), g = {}; for (const s of v.seats) if (s.role === 'agent') (g[s.group] ??= []).push(at(s));
   setW({ ...fresh(), chat: v.id, raw: { title: of(v.title), essence, extra: '' }, seller: at(v.seats.find(s => s.role === 'seller')), buyer: at(v.seats.find(s => s.role === 'buyer')), groups: Object.keys(g).length ? g : fresh().groups }); wizard(); toast(note);
 }
 export const dirty = () => W && (W.raw.title || W.seller.email || W.buyer.email);
@@ -35,14 +35,15 @@ export function wizard() {
     const mailRow = (id, p, label, extra = '') => `<div class="who" data-w="${id}"><div class="ph2"><h3>${label}</h3>${extra}</div>${field('em_' + id, c.email, p.email, { type: 'email', attr: 'inputmode="email" autocapitalize="off" autocomplete="off"' })}<label class="f"><span>${c.mailLang}</span>${langSel('lg_' + id, p.lang, 1)}</label></div>`;
     const group = g => `<section class="card"><h2>${esc(gname(g, Object.keys(W.groups)))}</h2>${W.groups[g].map((p, i) => mailRow(g + '_' + i, p, i ? `${d().agent} ${i + 1}` : d().rep, i ? `<button type="button" class="tl" data-del="${g}_${i}">${d().del}</button>` : '')).join('')}<button type="button" class="ghost" data-add="${g}">${d().add}</button></section>`;
     const count = s => [1, 2].filter(n => W.groups[s + n]).length, side = (s, r) => `<section class="card"><h2>${of(MAINS[r])}</h2>${mailRow(r, W[r], '')}<h3>${d().gT}</h3>${chips('g' + s, [[0, d().g0], [1, d().g1], [2, d().g2]], count(s))}</section>${[1, 2].filter(n => W.groups[s + n]).map(n => group(s + n)).join('')}`;
-    const K = W.chatNew && CH[lang]; root.innerHTML = `${K ? `${real ? '' : `<p class="banner">${of(SAMPLE)}</p>`}<h1>${K.mk}</h1><p class="note">${K.mkP}</p><section class="card">${field('ti', K.topic, W.raw.title, { max: 120, ph: c.titlePh })}<p class="note">${K.topicP}</p></section>` : `${bar}<p class="note">${d().gHint} ${c.pmAuto}</p>`}${side('S', 'seller')}${side('B', 'buyer')}${foot(K ? K.mkB : c.check)}`;
+    const K = W.chatNew && CH[lang]; root.innerHTML = `${K ? `${real ? '' : `<p class="banner">${of(SAMPLE)}</p>`}<h1>${K.mk}</h1><p class="note">${K.mkP}</p><section class="card">${field('ti', K.topic, W.raw.title, { max: 120, ph: c.titlePh })}<p class="note">${K.topicP}</p></section>` : `${bar}<p class="note">${d().gHint} ${c.pmAuto}</p>`}${K ? `<details id="bm" class="plain" ${W.open ? 'open' : ''}><summary>${K.byMail}</summary>` : ''}${side('S', 'seller')}${side('B', 'buyer')}${K ? '</details>' : ''}${foot(K ? K.mkB : c.check)}`;
     W.grab = () => (K && (W.raw.title = $('#ti').value), people()).forEach(([id, , p]) => { const e = $('#em_' + id); if (e) { p.email = e.value.trim(); p.lang = $('#lg_' + id).value } }); const redo = fn => { W.grab(); fn(); const y = scrollY; wizard(); scrollTo(0, y) };
+    if (K) $('#bm').ontoggle = e => W.open = e.target.open;
     for (const s of ['S', 'B']) onChips(root, 'g' + s, v => redo(() => { for (const n of [1, 2]) if (n > +v) delete W.groups[s + n]; else W.groups[s + n] ??= [person()] }));
     $$('[data-add]').forEach(b => b.onclick = () => redo(() => W.groups[b.dataset.add].push(person()))); $$('[data-del]').forEach(b => b.onclick = () => { const [g, i] = b.dataset.del.split('_'); redo(() => W.groups[g].splice(+i, 1)) });
     $('#bk').onclick = async () => { W.grab(); if (K) { if (dirty() && !await confirmBox(c.leaveT, c.leaveP, c.leave)) return; setW(null); return home() } W.step = 1; wizard() }; $('#nx').onclick = e => run(e.target, async () => {
-      W.grab(); const seen = new Set; if (K && W.raw.title.trim().length < 3) fail('v:title', $('#ti')); if (!K && !Object.keys(W.groups).length) fail('v:groups:'); for (const [id, l, p] of people()) { const m = p.email.toLowerCase(); if (!EMAIL.test(m)) fail('v:mail:' + of(l), $('#em_' + id)); if (seen.has(m) && real) fail('v:twice:', $('#em_' + id)); seen.add(m) }
+      W.grab(); const seen = new Set; if (K && W.raw.title.trim().length < 3) fail('v:title', $('#ti')); if (!K && !Object.keys(W.groups).length) fail('v:groups:'); for (const [id, l, p] of people()) { const m = p.email.toLowerCase(); if (K && !m) continue; if (!EMAIL.test(m)) fail('v:mail:' + of(l), $('#em_' + id)); if (seen.has(m) && real) fail('v:twice:', $('#em_' + id)); seen.add(m) }
       await W.pre; if (!await translate(main3())) { if (!K) { toast(c.trBad); return } W.tr.title = Object.fromEntries(ALL.map(l => [l, W.raw.title.trim()])) }
-      if (K) { const v = await api('chatCreate', { title: W.tr.title, seller: W.seller, buyer: W.buyer, groups: W.groups, test: !real }); setW(null); toast(v.seats.every(s => s.mail === 'sent') ? K.made : K.madeNo); stay(); await chatPage(v.id, v); scrollTo(0, 0); return }
+      if (K) { const v = await api('chatCreate', { title: W.tr.title, seller: W.seller, buyer: W.buyer, groups: W.groups, test: !real }); setW(null); toast(!v.seats.length ? K.opened : v.seats.every(s => s.mail === 'sent') ? K.made : K.madeNo); stay(); await chatPage(v.id, v); scrollTo(0, 0); return }
       W.step = 3; W.view = lang; wizard();
     }, c.translating);
   } else {

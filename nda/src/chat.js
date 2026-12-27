@@ -1,8 +1,9 @@
 // Чат до NDA: одна страница для кабинета и для участника по личной ссылке.
 import { SAMPLE } from './text.js';
+import { MAINS } from './deal-text.js';
 import { CH } from './chat-i18n.js';
 import { DC } from './deal-i18n.js';
-import { root, $, $$, esc, of, f, c, lang, S, api, run, say, toast, stay, confirmBox, ask, ownerHead, head, home, dateOf, tokOf, session } from './app.js';
+import { root, $, $$, esc, of, f, c, lang, S, api, run, say, toast, stay, confirmBox, ask, ownerHead, head, home, dateOf, tokOf, session, store, chips, onChips } from './app.js';
 import { dealPage, archive, ndaFrom } from './deal.js';
 const h = () => CH[lang], when = t => dateOf(t, true), name = w => !w ? '' : w.actor === 'owner' ? c.r_owner : of(w.label) + (w.code ? ` · ${w.code}` : '');
 let V = null, ref = null, timer = 0, draft = '', flip = new Set, beat = 0;
@@ -11,36 +12,53 @@ export const chatRow = x => `<li><button data-chat="${x.id}"><span><b dir="auto"
 export const openChats = (list = []) => $$('[data-chat]').forEach(b => b.onclick = () => run(b, async () => { const x = list.find(x => x.id === b.dataset.chat); if (x?.trashed) return trashChat(x); await chatPage(b.dataset.chat) }));
 
 // id - чат из кабинета; без него открывается участник по своей ссылке.
-export async function chatPage(id, ready) { stop(); endCall(); draft = ''; flip = new Set; ref = id ? { chat: id } : { c: tokOf() }; V = ready || await api('chatOpen', ref); draw(true) }
+export async function chatPage(id, ready, video) { stop(); endCall(); draft = ''; flip = new Set; ref = id ? { chat: id } : { c: tokOf() }; V = ready || await api('chatOpen', ref); draw(true); if (video && V.me.agreed && V.call) call() }
+// Общая ссылка: человек выбирает роль, принимает правила и получает своё место. Повторный вход с этого телефона ведёт туда же.
+export async function chatDoor(j, video) {
+  stop(); V = null; const go = c => location.replace(`#c=${c}${video ? '&v=1' : ''}`), mine = store('pmc-j-' + j); if (mine) return go(mine);
+  const x = await api('chatDoor', { j }); let role = '';
+  const show = () => {
+    head('', show); document.title = x.number + ' · PayMasterCode'; const N = { seller: of(MAINS.seller), buyer: of(MAINS.buyer), S: h().aS, B: h().aB };
+    root.innerHTML = `${x.sample ? `<p class="banner">${of(SAMPLE)}</p>` : ''}<section class="intro"><small>${h().chat}</small><h1 dir="auto">${esc(of(x.title))}</h1></section><section class="card"><h2>${h().iam}</h2>${chips('role', x.free.map(k => [k, N[k]]), role)}</section><section class="card"><h2>${h().rules}</h2>${rules()}<button class="main" id="ok">${h().ok}</button></section>`;
+    onChips(root, 'role', v => role = v); $('#ok').onclick = e => run(e.target, async () => { if (!role) { scrollTo(0, 0); throw Error('chat_role') } try { const { c: t } = await api('chatJoin', { j, role, agree: true, lang }); store('pmc-j-' + j, t); go(t) } catch (e) { if (e.message === 'chat_taken') { x.free = (await api('chatDoor', { j })).free; role = ''; show(); scrollTo(0, 0) } throw e } });
+  }; show();
+}
+const rules = () => `<ul class="rules">${['r1', 'r2', 'r3', 'r4', 'r5'].map(k => `<li>${h()[k]}</li>`).join('')}</ul>`;
+// Меню «Поделиться» телефона: WhatsApp, Telegram, почта и всё остальное. На компьютере без него ссылка копируется.
+async function send(url, text) {
+  if (navigator.share) { try { await navigator.share({ text, url }) } catch { } return } try { await navigator.clipboard.writeText(url); toast(c.copied) } catch { ask(`<h2>${c.linkT}</h2><p class="brk" dir="ltr">${esc(url)}</p><button class="main" data-x="no">${c.closeB}</button>`) }
+}
+const invite = video => send(V.join + (video ? '&v=1' : ''), video ? h().shV : h().shT);
 const headOf = () => { const again = () => { grab(); draw() }; V.me.admin ? ownerHead(again) : head('', again) }, grab = () => { const e = $('#tx'); if (e) draft = e.value };
 function draw(first) {
   headOf(); document.title = V.number + ' · PayMasterCode'; const a = V.me.admin, banner = V.sample ? `<p class="banner">${of(SAMPLE)}</p>` : '', back = a ? `<button class="link back" id="bk">${V.deal ? DC[lang].toDeal : DC[lang].all}</button>` : '';
   if (!V.me.agreed) {
-    root.innerHTML = `${banner}<section class="intro"><small>${h().role}</small><h1>${esc(of(V.me.label))}${V.me.code ? ` · <span class="nb">${esc(V.me.code)}</span>` : ''}</h1><p dir="auto">${esc(of(V.title))}</p></section><section class="card"><h2>${h().rules}</h2><ul class="rules">${['r1', 'r2', 'r3', 'r4', 'r5'].map(k => `<li>${h()[k]}</li>`).join('')}</ul><button class="main" id="ok">${h().ok}</button></section>`;
+    root.innerHTML = `${banner}<section class="intro"><small>${h().role}</small><h1>${esc(of(V.me.label))}${V.me.code ? ` · <span class="nb">${esc(V.me.code)}</span>` : ''}</h1><p dir="auto">${esc(of(V.title))}</p></section><section class="card"><h2>${h().rules}</h2>${rules()}<button class="main" id="ok">${h().ok}</button></section>`;
     $('#ok').onclick = e => run(e.target, async () => { V = await api('chatAgree', { ...ref, agree: true, lang }); draw(true); scrollTo(0, 0) }); return;
   }
-  root.innerHTML = `${back}${banner}<section class="intro chat"><small>${esc(V.number)}</small><h1 dir="auto">${esc(of(V.title))}</h1></section><details class="card" id="ppl"><summary>${h().who}: ${V.seats.length} <small id="cnt"></small></summary><ul class="stat" id="seats"></ul></details><div class="two acts" id="acts"></div><ol class="msgs" id="msgs" role="log"></ol><form class="say" id="say"><textarea id="tx" rows="1" maxlength="1500" dir="auto" placeholder="${h().ph}" aria-label="${h().ph}"></textarea><button class="main" aria-label="${h().send}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V5M5 11.5 12 4.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>${a && S.me.role === 'owner' && !V.deal ? `<button class="link bad" id="del">${DC[lang].trash}</button>` : ''}`;
+  root.innerHTML = `${back}${banner}<section class="intro chat"><small>${esc(V.number)}</small><h1 dir="auto">${esc(of(V.title))}</h1></section><details class="card" id="ppl"><summary>${h().who}: <span id="num"></span> <small id="cnt"></small></summary><ul class="stat" id="seats"></ul></details><div class="two acts" id="acts"></div><ol class="msgs" id="msgs" role="log"></ol><form class="say" id="say"><textarea id="tx" rows="1" maxlength="1500" dir="auto" placeholder="${h().ph}" aria-label="${h().ph}"></textarea><button class="main" aria-label="${h().send}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V5M5 11.5 12 4.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>${a && S.me.role === 'owner' && !V.deal ? `<button class="link bad" id="del">${DC[lang].trash}</button>` : ''}`;
   const T = $('#tx'), grow = () => { T.style.height = 'auto'; T.style.height = Math.min(T.scrollHeight + 2, 160) + 'px' }; T.value = draft; T.oninput = grow; grow();
   T.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#say').requestSubmit() } };
   $('#say').onsubmit = e => { e.preventDefault(); const text = T.value.trim(); if (!text) return; run($('#say .main'), async () => { const r = await api('chatSend', { ...ref, text }); T.value = draft = ''; grow(); if (r.hidden) toast(h().hid); await poll(true) }) };
   $('#bk')?.addEventListener('click', () => V.deal ? run(null, async () => { const x = await api('deal', { id: V.deal }); leave(); dealPage(x); scrollTo(0, 0) }) : (leave(), home()));
   $('#del')?.addEventListener('click', e => run(e.target, async () => { await api('chatTrash', { chat: V.id }); leave(); toast(h().trashed); stay(); await archive() }));
-  $('#msgs').onclick = e => { const b = e.target.closest('[data-flip]'); if (b) { const k = +b.dataset.flip; flip.has(k) ? flip.delete(k) : flip.add(k); msgs() } else if (e.target.closest('[data-join]')) call(e.target); else if (e.target.closest('[data-nda]')) makeNda(e.target) };
+  $('#msgs').onclick = e => { const b = e.target.closest('[data-flip]'); if (b) { const k = +b.dataset.flip; flip.has(k) ? flip.delete(k) : flip.add(k); msgs() } else if (e.target.closest('[data-join]')) call(e.target); else if (e.target.closest('[data-shv]')) invite(true); else if (e.target.closest('[data-nda]')) makeNda(e.target) };
   side(); msgs(); if (first) bottom(); stop(); const b = beat; timer = setTimeout(() => loop(b), 3000);
 }
 const leave = () => { stop(); endCall(); V = null }, bottom = () => scrollTo(0, document.documentElement.scrollHeight);
 function side() {
-  const a = V.me.admin, here = new Set(V.here), open = $('#ppl').open; $('#cnt').textContent = V.here.length ? `${V.here.length} ${h().now}` : '';
-  $('#seats').innerHTML = V.seats.map(s => `<li><span>${esc(of(s.label))}${s.code ? ` · <span class="nb">${esc(s.code)}</span>` : ''}${s.mine ? ` <small>${h().you}</small>` : ''}${a ? `<br><small dir="ltr">${esc(s.email)}</small>${s.mail === 'failed' ? `<br><small class="bad">${c.mailFail}</small>` : ''}<span class="btns"><button type="button" data-sh="${s.id}">${c.share}</button><button type="button" data-rm="${s.id}">${c.remind}</button></span>` : ''}</span><b class="${s.joined ? 'ok' : ''}">${here.has(s.pos) ? h().now : s.joined ? h().in : h().out}</b></li>`).join(''); $('#ppl').open = open;
-  $$('[data-sh]').forEach(b => b.onclick = async () => { const s = V.seats.find(s => s.id === b.dataset.sh); if (navigator.share) { try { await navigator.share({ title: V.number, text: V.number, url: s.link }) } catch { } } else try { await navigator.clipboard.writeText(s.link); toast(c.copied) } catch { ask(`<h2>${c.linkT}</h2><p class="brk" dir="ltr">${esc(s.link)}</p><button class="main" data-x="no">${c.closeB}</button>`) } });
+  const a = V.me.admin, here = new Set(V.here), open = $('#ppl').open; $('#num').textContent = V.seats.length; $('#cnt').textContent = V.here.length ? `${V.here.length} ${h().now}` : '';
+  $('#seats').innerHTML = V.seats.map(s => `<li><span>${esc(of(s.label))}${s.code ? ` · <span class="nb">${esc(s.code)}</span>` : ''}${s.mine ? ` <small>${h().you}</small>` : ''}${a ? `${s.email ? `<br><small dir="ltr">${esc(s.email)}</small>` : ''}${s.mail === 'failed' ? `<br><small class="bad">${c.mailFail}</small>` : ''}<span class="btns"><button type="button" data-sh="${s.id}">${c.share}</button>${s.email ? `<button type="button" data-rm="${s.id}">${c.remind}</button>` : ''}${V.deal ? '' : `<button type="button" data-kick="${s.id}">${h().kick}</button>`}</span>` : ''}</span><b class="${s.joined ? 'ok' : ''}">${here.has(s.pos) ? h().now : s.joined ? h().in : h().out}</b></li>`).join(''); $('#ppl').open = open;
+  $$('[data-sh]').forEach(b => b.onclick = async () => { const s = V.seats.find(s => s.id === b.dataset.sh); await send(s.link, h().shT) });
+  $$('[data-kick]').forEach(b => b.onclick = async () => { if (await confirmBox(h().kick + '?', h().kickP, h().kick)) run(b, async () => { grab(); V = await api('chatKick', { chat: V.id, seat: b.dataset.kick }); draw(); $('#ppl').open = true }) });
   $$('[data-rm]').forEach(b => b.onclick = () => run(b, async () => { const r = await api('chatRemind', { chat: V.id, seat: b.dataset.rm }); toast(r.mail === 'sent' ? c.reminded : c.mailFail) }));
-  const B = [V.doc ? `<a class="${V.doc.signed ? 'ghost' : 'main'}" href="${esc(V.doc.link)}">${V.doc.signed ? h().signed : h().sign}</a>` : V.deal ? '' : a ? `<button class="main" id="nd">${h().mkNda}</button>` : `<button class="main" id="nd">${h().nda}</button>`, V.video ? `<button class="ghost" id="vc">${V.call ? h().join : h().call}</button>` : ''].filter(Boolean);
-  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts'; A.innerHTML = key; $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
+  const B = [a && V.join && !V.deal ? `<button class="main wide" id="sh">${h().share}</button>` : '', V.doc ? `<a class="${V.doc.signed ? 'ghost' : 'main'}" href="${esc(V.doc.link)}">${V.doc.signed ? h().signed : h().sign}</a>` : V.deal ? '' : a ? `<button class="ghost" id="nd">${h().mkNda}</button>` : `<button class="main" id="nd">${h().nda}</button>`, V.video ? `<button class="ghost" id="vc">${V.call ? h().join : h().call}</button>` : ''].filter(Boolean);
+  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts'; A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call)); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
 }
 function msgs() {
   const calls = V.msgs.filter(m => m.kind === 'call').at(-1)?.id, box = $('#msgs');
   box.innerHTML = V.msgs.map(m => {
-    if (m.kind !== 'text') return `<li class="sys"><p>${esc(m.kind === 'sent' ? h().mSent : f(m.kind === 'nda' ? h().mNda : h().mCall, { r: name(m.who) }))}</p><time>${when(m.at)}</time>${m.kind === 'nda' && V.me.admin && !V.deal ? `<button class="main" data-nda>${h().mkNda}</button>` : m.kind === 'call' && m.id === calls && V.call ? `<button class="main" data-join>${h().join}</button>` : m.kind === 'sent' && V.doc && !V.doc.signed ? `<a class="main" href="${esc(V.doc.link)}">${h().sign}</a>` : ''}</li>`;
+    if (m.kind !== 'text') return `<li class="sys"><p>${esc(m.kind === 'sent' ? h().mSent : f(m.kind === 'nda' ? h().mNda : h().mCall, { r: name(m.who) }))}</p><time>${when(m.at)}</time>${m.kind === 'nda' && V.me.admin && !V.deal ? `<button class="main" data-nda>${h().mkNda}</button>` : m.kind === 'call' && m.id === calls && V.call ? `<button class="main" data-join>${h().join}</button>${V.me.admin && V.join && !V.deal ? `<button class="ghost" data-shv>${h().share}</button>` : ''}` : m.kind === 'sent' && V.doc && !V.doc.signed ? `<a class="main" href="${esc(V.doc.link)}">${h().sign}</a>` : ''}</li>`;
     const has = m.tr?.[lang] && m.tr.src !== lang && !m.mine, back = flip.has(m.id), text = has && !back ? m.tr[lang] : m.text;
     return `<li class="${m.mine ? 'mine' : ''}">${m.mine ? '' : `<b class="${m.who?.pm ? 'pm' : ''}">${esc(name(m.who))}</b>`}<p dir="auto">${esc(text)}</p><time>${when(m.at)}${m.wait && !m.mine ? ` · ${h().wait}` : ''}${has ? ` · <button type="button" data-flip="${m.id}">${back ? h().trn : h().orig}</button>` : ''}</time></li>`;
   }).join('') || `<li class="sys"><p>${h().none}</p></li>`;
@@ -48,7 +66,7 @@ function msgs() {
 // Опрос раз в 4 секунды, только пока чат на экране.
 async function poll(down) {
   const b = beat, r = await api('chatPoll', { ...ref, rev: V.rev, lang }); if (!alive(b)) return; const near = innerHeight + scrollY > document.documentElement.scrollHeight - 160, last = V.msgs.at(-1)?.id || 0, old = JSON.stringify([V.call, V.deal, V.doc]);
-  V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
+  if (r.seats) V.seats = r.seats; V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
   for (const m of r.msgs) if (m.kind === 'text' && !m.mine) { const s = V.seats.find(s => s.code === m.who.code && of(s.label) === of(m.who.label)); if (s) s.joined = true } V.seats.forEach(s => { if (r.here.includes(s.pos)) s.joined = true });
   side(); if (r.msgs.length || old !== JSON.stringify([V.call, V.deal, V.doc])) msgs(); if (down || (near && (V.msgs.at(-1)?.id || 0) > last)) bottom();
 }
@@ -64,7 +82,7 @@ const makeNda = b => run(b, async () => {
 const endCall = () => $('#call')?.remove();
 async function call(b) {
   if (!await confirmBox(h().call, h().callP, V.call ? h().join : h().call)) return;
-  run(b, async () => { const { url } = await api('chatCall', ref); endCall(); const d = document.createElement('div'); d.id = 'call'; d.innerHTML = `<header><span dir="auto">${esc(of(V.title))}</span><button type="button">${h().leave}</button></header>`; const i = document.createElement('iframe'); i.allow = 'camera; microphone; autoplay; fullscreen; display-capture'; i.title = h().call; i.src = url; d.append(i); document.body.append(d); $('button', d).onclick = endCall; await poll(true) });
+  run(b, async () => { const { url } = await api('chatCall', ref); endCall(); const d = document.createElement('div'); d.id = 'call'; d.innerHTML = `<header><span dir="auto">${esc(of(V.title))}</span><span class="cb">${V.me.admin && V.join && !V.deal ? `<button type="button" class="sh">${h().share}</button>` : ''}<button type="button" class="lv">${h().leave}</button></span></header>`; const i = document.createElement('iframe'); i.allow = 'camera; microphone; autoplay; fullscreen; display-capture'; i.title = h().call; i.src = url; d.append(i); document.body.append(d); $('.lv', d).onclick = endCall; $('.sh', d)?.addEventListener('click', () => invite(true)); await poll(true) });
 }
 addEventListener('hashchange', leave);
 

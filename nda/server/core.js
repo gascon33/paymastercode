@@ -194,7 +194,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
 
   const run = async (x, ctx) => {
     if (x?.action === 'check' && String(ctx.auth).startsWith('tk.')) { need(await isTicket(ctx.auth), 'login', 401); return { ok: true } }
-    if (Object.hasOwn(H.both, x?.action)) { if (x.action !== 'chatPoll') await rate('chat' + ctx.ip, 300, 300); return H.both[x.action](x, ctx) }
+    if (Object.hasOwn(H.both, x?.action)) { if (x.action !== 'chatPoll') await rate('chat' + ctx.ip, 300, 300); if (x.action === 'chatJoin') await rate('join' + ctx.ip, 20, 900); return H.both[x.action](x, ctx) }
     if (Object.hasOwn(actions, x?.action)) { await rate('ip' + ctx.ip, 240, 300); return actions[x.action](x, ctx) }
     need(Object.hasOwn(own, x?.action), 'not_found', 404); const me = await who(ctx.auth); return own[x.action](x, { ...ctx, me });
   };

@@ -2,14 +2,14 @@ import { LANGS, ALL, ROLES, LAWS, SAMPLE, WORDS, RTL, EMAIL, normalize, bodyText
 import { T, ERR, C } from './i18n.js';
 import { DC, DT, DE } from './deal-i18n.js';
 import { num } from './deal-text.js';
-import { chatPage, chatRow, openChats } from './chat.js';
+import { chatPage, chatDoor, chatRow, openChats } from './chat.js';
 import { CH, CE } from './chat-i18n.js';
 import { wizard, dealRow, newChat, dirty, curSel, fmt, isArc, archive, openDeals } from './deal.js';
 Object.assign(ERR, DE, CE);
 export const root = document.getElementById('app'); const top = document.getElementById('top'), dlg = document.getElementById('dlg');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' };
+export const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' };
 export let session = store('pmc-nda'); const keep = s => { session = s; store('pmc-nda', s) };
 export let lang = 'en', c = C.en; let tok = '', busy = false, next = ''; export const tokOf = () => tok;
 const setLang = l => { lang = ALL.includes(l) ? l : 'en'; c = C[lang]; document.documentElement.lang = lang; document.documentElement.dir = RTL(lang) ? 'rtl' : 'ltr' };
@@ -204,5 +204,5 @@ export const payList = r => { const t = T[lang]; return ask(`<h2>${c.payout}</h2
 // Копия без имён агентов: в таком виде документ видят участники.
 const pub = v => v.kind === 'pay' ? { ...v, parties: v.parties.map(p => ({ ...p, mine: true })) } : ({ ...v, parties: v.parties.map(p => p.agent ? { ...p, details: null, signature: null } : p) });
 addEventListener('beforeunload', e => { if (dirty() || (tok && mine.name && view && !view.parties.find(p => p.mine)?.signed)) e.preventDefault() });
-function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('c')) { tok = h.get('c'); setLang(browserLang()); head('', route); load(); chatPage().catch(e => root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`) } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (h.has('cab') || h.get('chat')) { next = h.get('chat') || ''; history.replaceState(null, '', '/'); if (!session) return login() } else if (!session || !inside()) return start(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
+function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('c')) { tok = h.get('c'); setLang(browserLang()); head('', route); load(); chatPage(null, null, h.has('v')).catch(e => root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`) } else if (h.get('j')) { tok = h.get('j'); setLang(browserLang()); head('', route); load(); chatDoor(tok, h.has('v')).catch(e => root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`) } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (h.has('cab') || h.get('chat')) { next = h.get('chat') || ''; history.replaceState(null, '', '/'); if (!session) return login() } else if (!session || !inside()) return start(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
 addEventListener('hashchange', route); route();
