@@ -1,43 +1,42 @@
 // Общий модуль сайта и сервера: роли, право и постоянный текст NDA на трёх языках.
-export const LANGS = { ru: 'Русский', en: 'English', fr: 'Français' };
+export const LANGS = { en: 'English', ru: 'Русский', fr: 'Français', es: 'Español', de: 'Deutsch', zh: '中文', ar: 'العربية' };
+export const ALL = Object.keys(LANGS);
+export const RTL = l => l === 'ar';
+const L7 = (en, ru, fr, es, de, zh, ar) => ({ en, ru, fr, es, de, zh, ar });
 export const ROLES = {
-  seller: { ru: 'Продавец', en: 'Seller', fr: 'Vendeur' },
-  buyer: { ru: 'Покупатель', en: 'Buyer', fr: 'Acheteur' },
-  sellerAgent: { ru: 'Агент продавца', en: 'Seller’s agent', fr: 'Agent du vendeur', agent: true },
-  buyerAgent: { ru: 'Агент покупателя', en: 'Buyer’s agent', fr: 'Agent de l’acheteur', agent: true },
-  investor: { ru: 'Инвестор', en: 'Investor', fr: 'Investisseur' },
-  customer: { ru: 'Заказчик', en: 'Client', fr: 'Client' },
-  contractor: { ru: 'Исполнитель', en: 'Contractor', fr: 'Prestataire' },
+  seller: L7('Seller', 'Продавец', 'Vendeur', 'Vendedor', 'Verkäufer', '卖方', 'البائع'),
+  buyer: L7('Buyer', 'Покупатель', 'Acheteur', 'Comprador', 'Käufer', '买方', 'المشتري'),
+  sellerAgent: { ...L7('Seller’s agent', 'Агент продавца', 'Agent du vendeur', 'Agente del vendedor', 'Vermittler des Verkäufers', '卖方代理人', 'وكيل البائع'), agent: true },
+  buyerAgent: { ...L7('Buyer’s agent', 'Агент покупателя', 'Agent de l’acheteur', 'Agente del comprador', 'Vermittler des Käufers', '买方代理人', 'وكيل المشتري'), agent: true },
+  investor: L7('Investor', 'Инвестор', 'Investisseur', 'Inversor', 'Investor', '投资方', 'المستثمر'),
+  customer: L7('Client', 'Заказчик', 'Client', 'Cliente', 'Auftraggeber', '委托方', 'العميل'),
+  contractor: L7('Contractor', 'Исполнитель', 'Prestataire', 'Contratista', 'Auftragnehmer', '承接方', 'المقاول'),
 };
 export const LAWS = {
-  fr: { name: 'Франция', law: { ru: 'право Франции', en: 'the laws of France', fr: 'le droit français' }, forum: { ru: 'компетентные суды Франции', en: 'the competent courts of France', fr: 'les tribunaux français compétents' } },
-  uk: { name: 'Англия', law: { ru: 'право Англии и Уэльса', en: 'the laws of England and Wales', fr: 'le droit de l’Angleterre et du pays de Galles' }, forum: { ru: 'суды Англии и Уэльса', en: 'the courts of England and Wales', fr: 'les tribunaux d’Angleterre et du pays de Galles' } },
-  ch: { name: 'Швейцария', law: { ru: 'право Швейцарии', en: 'the laws of Switzerland', fr: 'le droit suisse' }, forum: { ru: 'компетентные суды Швейцарии', en: 'the competent courts of Switzerland', fr: 'les tribunaux suisses compétents' } },
-  ae: { name: 'ОАЭ (DIFC)', law: { ru: 'право DIFC (Дубай, ОАЭ)', en: 'the laws of the DIFC (Dubai, UAE)', fr: 'le droit du DIFC (Dubaï, EAU)' }, forum: { ru: 'суды DIFC', en: 'the DIFC Courts', fr: 'les tribunaux du DIFC' } },
+  fr: { name: L7('France', 'Франция', 'France', 'Francia', 'Frankreich', '法国', 'فرنسا'), law: L7('the laws of France', 'право Франции', 'le droit français', 'la legislación francesa', 'französisches Recht', '法国法律', 'القانون الفرنسي'), forum: L7('the competent courts of France', 'компетентные суды Франции', 'les tribunaux français compétents', 'los tribunales competentes de Francia', 'die zuständigen Gerichte in Frankreich', '法国有管辖权的法院', 'المحاكم المختصة في فرنسا') },
+  uk: { name: L7('England', 'Англия', 'Angleterre', 'Inglaterra', 'England', '英格兰', 'إنجلترا'), law: L7('the laws of England and Wales', 'право Англии и Уэльса', 'le droit de l’Angleterre et du pays de Galles', 'la legislación de Inglaterra y Gales', 'das Recht von England und Wales', '英格兰和威尔士法律', 'قانون إنجلترا وويلز'), forum: L7('the courts of England and Wales', 'суды Англии и Уэльса', 'les tribunaux d’Angleterre et du pays de Galles', 'los tribunales de Inglaterra y Gales', 'die Gerichte von England und Wales', '英格兰和威尔士法院', 'محاكم إنجلترا وويلز') },
+  ch: { name: L7('Switzerland', 'Швейцария', 'Suisse', 'Suiza', 'Schweiz', '瑞士', 'سويسرا'), law: L7('the laws of Switzerland', 'право Швейцарии', 'le droit suisse', 'la legislación suiza', 'schweizerisches Recht', '瑞士法律', 'القانون السويسري'), forum: L7('the competent courts of Switzerland', 'компетентные суды Швейцарии', 'les tribunaux suisses compétents', 'los tribunales competentes de Suiza', 'die zuständigen Gerichte in der Schweiz', '瑞士有管辖权的法院', 'المحاكم المختصة في سويسرا') },
+  ae: { name: L7('UAE (DIFC)', 'ОАЭ (DIFC)', 'EAU (DIFC)', 'EAU (DIFC)', 'VAE (DIFC)', '阿联酋 (DIFC)', 'الإمارات (DIFC)'), law: L7('the laws of the DIFC (Dubai, UAE)', 'право DIFC (Дубай, ОАЭ)', 'le droit du DIFC (Dubaï, EAU)', 'la legislación del DIFC (Dubái, EAU)', 'das Recht des DIFC (Dubai, VAE)', 'DIFC（阿联酋迪拜）法律', 'قانون مركز دبي المالي العالمي'), forum: L7('the DIFC Courts', 'суды DIFC', 'les tribunaux du DIFC', 'los tribunales del DIFC', 'die Gerichte des DIFC', 'DIFC法院', 'محاكم مركز دبي المالي العالمي') },
 };
-export const HEADING = {
-  ru: 'Соглашение о конфиденциальности и запрете обхода посредников',
-  en: 'Non-Disclosure and Non-Circumvention Agreement',
-  fr: 'Accord de confidentialité et de non-contournement',
-};
+export const HEADING = L7('Non-Disclosure and Non-Circumvention Agreement', 'Соглашение о конфиденциальности и запрете обхода посредников', 'Accord de confidentialité et de non-contournement', 'Acuerdo de confidencialidad y no elusión', 'Vereinbarung über Vertraulichkeit und Umgehungsverbot', '保密与不规避协议', 'اتفاقية السرية وعدم الالتفاف');
+export const SAMPLE = L7('SAMPLE · NOT BINDING', 'ОБРАЗЕЦ · НЕ ИМЕЕТ СИЛЫ', 'SPÉCIMEN · SANS VALEUR JURIDIQUE', 'MUESTRA · SIN VALIDEZ', 'MUSTER · NICHT VERBINDLICH', '样本 · 无法律效力', 'نموذج · غير ملزم');
+const W7 = (parties, operator, awaiting, signed, sheet, log, represented, hash, reg) => ({ parties, operator, awaiting, signed, sheet, log, represented, hash, reg });
 export const WORDS = {
-  ru: { parties: 'Стороны', operator: 'Оператор', awaiting: 'ожидаем', signed: 'подписал(а)', essence: 'Предмет сделки', sheet: 'Лист сторон и подписей', log: 'Журнал подписания', represented: 'в лице', hash: 'Контрольная сумма текста', reg: 'рег. номер' },
-  en: { parties: 'Parties', operator: 'Operator', awaiting: 'pending', signed: 'signed', essence: 'Transaction', sheet: 'Parties and signatures', log: 'Signing record', represented: 'represented by', hash: 'Text fingerprint', reg: 'reg. no.' },
-  fr: { parties: 'Parties', operator: 'Opérateur', awaiting: 'en attente', signed: 'signé', essence: 'Opération', sheet: 'Parties et signatures', log: 'Journal de signature', represented: 'représentée par', hash: 'Empreinte du texte', reg: 'n° d’immatriculation' },
-};
-const LANGNAME = {
-  ru: { ru: 'русском', en: 'английском', fr: 'французском' },
-  en: { ru: 'Russian', en: 'English', fr: 'French' },
-  fr: { ru: 'russe', en: 'anglais', fr: 'français' },
-};
-const PREVAIL = {
-  ru: { ru: 'русская', en: 'английская', fr: 'французская' }, en: LANGNAME.en, fr: LANGNAME.fr,
+  en: W7('Parties', 'Operator', 'pending', 'signed', 'Parties and signatures', 'Signing record', 'represented by', 'Text fingerprint', 'reg. no.'),
+  ru: W7('Стороны', 'Оператор', 'ожидаем', 'подписал(а)', 'Лист сторон и подписей', 'Журнал подписания', 'в лице', 'Контрольная сумма текста', 'рег. номер'),
+  fr: W7('Parties', 'Opérateur', 'en attente', 'signé', 'Parties et signatures', 'Journal de signature', 'représentée par', 'Empreinte du texte', 'n° d’immatriculation'),
+  es: W7('Partes', 'Operador', 'pendiente', 'firmado', 'Partes y firmas', 'Registro de firmas', 'representada por', 'Huella del texto', 'n.º de registro'),
+  de: W7('Parteien', 'Betreiber', 'ausstehend', 'unterzeichnet', 'Parteien und Unterschriften', 'Signaturprotokoll', 'vertreten durch', 'Prüfsumme des Textes', 'Registernr.'),
+  zh: W7('各方', '运营方', '待签署', '已签署', '各方及签名', '签署记录', '代表人', '文本校验值', '注册号'),
+  ar: W7('الأطراف', 'المشغل', 'بانتظار التوقيع', 'تم التوقيع', 'الأطراف والتوقيعات', 'سجل التوقيع', 'ويمثلها', 'بصمة النص', 'رقم التسجيل'),
 };
 const yearsRu = n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'год' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'года' : 'лет');
-const dot = s => /[.!?…]$/.test(s) ? s : s + '.';
+const dot = s => /[.!?…。！？؟]$/.test(s) ? s : s + (/[\u4e00-\u9fff]$/.test(s) ? '。' : '.');
+const years = (n, one, many) => n === 1 ? one : `${n} ${many}`;
+const yearsAr = n => n === 1 ? 'سنة واحدة' : n === 2 ? 'سنتين' : n <= 10 ? `${n} سنوات` : `${n} سنة`;
 
 export function clauses(d, l) {
-  const [a, b] = d.langs, y = d.years, e = dot(d.essence[l]), law = d.law[l], forum = d.forum[l], x = (d.extra && d.extra[l] || '').trim();
+  const y = d.years, e = dot(d.essence[l]), law = d.law[l], forum = d.forum[l], x = (d.extra && d.extra[l] || '').trim();
   const T = {
     ru: [
       ['Предмет соглашения', `Участники обмениваются сведениями, чтобы оценить, подготовить и провести следующую сделку («Сделка»): ${e} Соглашение не обязывает заключать Сделку. Условия самой Сделки, включая цену и вознаграждение, стороны согласуют отдельно.`],
@@ -50,7 +49,7 @@ export function clauses(d, l) {
       ['Личные данные', 'Копию документа и платёжные реквизиты получает только PayMaster. Они нужны, чтобы установить подписанта и провести выплаты, хранятся в зашифрованном виде и удаляются после закрытия Сделки. Само соглашение и журнал подписания сохраняются как доказательство. Участник вправе запросить доступ к своим данным и их исправление.'],
       ['Срок', `Обязанности участника о конфиденциальности и запрете обхода действуют с момента его подписи и прекращаются через ${yearsRu(y)} после последней подписи. Если подписали не все и PayMaster отозвал соглашение, сведения, уже полученные участниками, остаются конфиденциальными тот же срок со дня отзыва.`],
       ['Применимое право и споры', `Применяется ${law}. Споры, которые не удалось решить переговорами, рассматривают ${forum}.`],
-      ['Подписание и язык', `Соглашение подписывается электронно по личной ссылке. Стороны признают такую подпись и журнал подписания: время, IP-адрес и контрольную сумму текста. Одна подпись относится к обеим языковым версиям. Соглашение составлено на ${LANGNAME.ru[a]} и ${LANGNAME.ru[b]} языках. При расхождениях главной считается ${PREVAIL.ru[d.prevail]} версия.`],
+      ['Подписание и язык', 'Соглашение подписывается электронно по личной ссылке. Стороны признают такую подпись и журнал подписания: время, IP-адрес и контрольную сумму текста. От имени PayMaster подписывает его представитель: он заранее согласился, что его подпись ставится в каждое соглашение, отправленное из кабинета PayMaster. Соглашение составлено на английском, русском, французском, испанском, немецком, китайском и арабском языках. Участник читает его на любом из них, одна подпись относится ко всем версиям. При расхождениях главной считается английская версия.'],
     ],
     en: [
       ['Purpose', `The participants exchange information in order to assess, prepare and carry out the following transaction (the “Transaction”): ${e} This agreement does not oblige anyone to enter into the Transaction. The terms of the Transaction itself, including price and remuneration, are agreed separately.`],
@@ -63,7 +62,7 @@ export function clauses(d, l) {
       ['Personal data', 'Only PayMaster receives the copy of the identity document and the payment details. They are needed to identify the signatory and to make payments, are stored in encrypted form and are deleted after the Transaction is closed. The agreement and the signing record are kept as evidence. Each participant may request access to and correction of their data.'],
       ['Term', `Each participant’s confidentiality and non-circumvention duties apply from the moment they sign and end ${y} year${y === 1 ? '' : 's'} after the last signature. If not everyone has signed and PayMaster withdraws the agreement, information already received remains confidential for the same period from the date of withdrawal.`],
       ['Governing law and disputes', `This agreement is governed by ${law}. Disputes that cannot be settled by negotiation are decided by ${forum}.`],
-      ['Signing and language', `This agreement is signed electronically through a personal link. The parties accept such a signature and the signing record: time, IP address and text fingerprint. One signature covers both language versions. The agreement is made in ${LANGNAME.en[a]} and ${LANGNAME.en[b]}. If they differ, the ${PREVAIL.en[d.prevail]} version prevails.`],
+      ['Signing and language', 'This agreement is signed electronically through a personal link. The parties accept such a signature and the signing record: time, IP address and text fingerprint. PayMaster signs through its representative, who has agreed in advance that their signature is placed on every agreement sent from PayMaster’s account. The agreement is made in English, Russian, French, Spanish, German, Chinese and Arabic. Each participant may read it in any of these languages, and one signature covers all versions. If they differ, the English version prevails.'],
     ],
     fr: [
       ['Objet', `Les participants échangent des informations afin d’évaluer, de préparer et de réaliser l’opération suivante (l’« Opération ») : ${e} Le présent accord n’oblige personne à conclure l’Opération. Les conditions de l’Opération, y compris le prix et la rémunération, sont convenues séparément.`],
@@ -76,36 +75,91 @@ export function clauses(d, l) {
       ['Données personnelles', 'Seul PayMaster reçoit la copie de la pièce d’identité et les coordonnées de paiement. Elles servent à identifier le signataire et à effectuer les paiements, sont conservées sous forme chiffrée et supprimées après la clôture de l’Opération. L’accord et le journal de signature sont conservés à titre de preuve. Chaque participant peut demander l’accès à ses données et leur rectification.'],
       ['Durée', `Les obligations de confidentialité et de non-contournement de chaque participant s’appliquent dès sa signature et prennent fin ${y} an${y === 1 ? '' : 's'} après la dernière signature. Si tous n’ont pas signé et que PayMaster retire l’accord, les informations déjà reçues restent confidentielles pendant la même durée à compter du retrait.`],
       ['Droit applicable et litiges', `Le présent accord est régi par ${law}. Les litiges qui ne peuvent être réglés par la négociation sont tranchés par ${forum}.`],
-      ['Signature et langue', `Le présent accord est signé électroniquement au moyen d’un lien personnel. Les parties reconnaissent cette signature et le journal de signature : heure, adresse IP et empreinte du texte. Une seule signature vaut pour les deux versions linguistiques. L’accord est établi en ${LANGNAME.fr[a]} et en ${LANGNAME.fr[b]}. En cas de divergence, la version en ${PREVAIL.fr[d.prevail]} prévaut.`],
+      ['Signature et langue', 'Le présent accord est signé électroniquement au moyen d’un lien personnel. Les parties reconnaissent cette signature et le journal de signature : heure, adresse IP et empreinte du texte. PayMaster signe par l’intermédiaire de son représentant, qui a accepté d’avance que sa signature soit apposée sur chaque accord envoyé depuis le compte de PayMaster. L’accord est établi en anglais, russe, français, espagnol, allemand, chinois et arabe. Chaque participant le lit dans la langue de son choix et une seule signature vaut pour toutes les versions. En cas de divergence, la version anglaise prévaut.'],
+    ],
+    es: [
+      ['Objeto', `Los participantes intercambian información para evaluar, preparar y llevar a cabo la siguiente operación (la «Operación»): ${e} Este acuerdo no obliga a nadie a celebrar la Operación. Las condiciones de la propia Operación, incluidos el precio y la remuneración, se pactan por separado.`],
+      ['Información confidencial', 'Es confidencial toda la información no pública sobre la Operación y sus participantes, recibida antes o después de la firma y en cualquier forma: la existencia de las conversaciones, los nombres y datos de contacto, los precios y condiciones, los lugares de almacenamiento y entrega, la información bancaria, los documentos y la correspondencia. No se requiere la mención «confidencial».'],
+      ['Obligaciones de los participantes', 'Cada participante utiliza la información recibida únicamente para la Operación, la protege al menos con el mismo cuidado que la suya propia y no la transmite a terceros sin el consentimiento escrito de quien la reveló. Puede compartirla con empleados y asesores profesionales que la necesiten para trabajar en la Operación y estén obligados a guardar confidencialidad. El participante responde de sus incumplimientos.'],
+      ['Excepciones', 'Estas obligaciones no se aplican a la información que el receptor pueda demostrar que ya conocía lícitamente, que se hizo pública sin incumplimiento por su parte, que desarrolló de forma independiente o que obtuvo lícitamente de un tercero. Si la ley, un tribunal o una autoridad pública exige la revelación, el participante revela solo lo necesario y, cuando esté permitido, avisa con antelación al titular de la información.'],
+      ['No elusión', 'Ningún participante puede, directamente o a través de personas vinculadas, celebrar la Operación, su continuación, entregas repetidas u operaciones del mismo tipo con contrapartes que haya conocido gracias a la Operación eludiendo a PayMaster y a los agentes que figuran en la lista de partes, también a los que figuran con un código. Toda excepción requiere el consentimiento escrito de PayMaster y de esos agentes. Esta prohibición no afecta a las relaciones comerciales que el participante pueda demostrar que existían antes de la Operación.'],
+      ['Códigos de los agentes y revelación de las partes', 'Los agentes firman este acuerdo con un código. PayMaster conserva la correspondencia entre códigos y nombres y solo la revela para resolver una controversia, cuando lo exija la ley o con el consentimiento del agente. Hasta la última firma, los demás participantes solo ven sus respectivos roles. Sus datos se comunican a todas las partes cuando todos han firmado. Cada participante conoce y acepta este procedimiento. Una firma con código obliga igual que una firma con nombre.'],
+      ['Declaraciones del firmante', 'El firmante confirma que el documento de identidad enviado es suyo, que los datos indicados son correctos y que está facultado para firmar por sí mismo o por la empresa que ha indicado. Responde de la exactitud de estos datos. Si le corresponde un pago en virtud de la Operación, este se realiza únicamente a un monedero o una cuenta que pertenezca a él o a esa empresa.'],
+      ['Datos personales', 'Solo PayMaster recibe la copia del documento de identidad y los datos de pago. Son necesarios para identificar al firmante y realizar los pagos, se conservan cifrados y se eliminan tras el cierre de la Operación. El acuerdo y el registro de firmas se conservan como prueba. Cada participante puede solicitar el acceso a sus datos y su rectificación.'],
+      ['Duración', `Las obligaciones de confidencialidad y no elusión de cada participante se aplican desde el momento de su firma y terminan ${years(y, 'un año', 'años')} después de la última firma. Si no todos han firmado y PayMaster retira el acuerdo, la información ya recibida sigue siendo confidencial durante el mismo plazo desde la fecha de retirada.`],
+      ['Ley aplicable y controversias', `Este acuerdo se rige por ${law}. Las controversias que no puedan resolverse mediante negociación serán resueltas por ${forum}.`],
+      ['Firma e idioma', 'Este acuerdo se firma electrónicamente mediante un enlace personal. Las partes aceptan esa firma y el registro de firmas: hora, dirección IP y huella del texto. PayMaster firma a través de su representante, que ha aceptado de antemano que su firma se incorpore a cada acuerdo enviado desde la cuenta de PayMaster. El acuerdo está redactado en inglés, ruso, francés, español, alemán, chino y árabe. Cada participante puede leerlo en cualquiera de estos idiomas y una sola firma vale para todas las versiones. En caso de discrepancia, prevalece la versión inglesa.'],
+    ],
+    de: [
+      ['Gegenstand', `Die Teilnehmer tauschen Informationen aus, um das folgende Geschäft (das „Geschäft“) zu prüfen, vorzubereiten und durchzuführen: ${e} Diese Vereinbarung verpflichtet niemanden zum Abschluss des Geschäfts. Die Bedingungen des Geschäfts selbst, einschließlich Preis und Vergütung, werden gesondert vereinbart.`],
+      ['Vertrauliche Informationen', 'Vertraulich sind alle nicht öffentlichen Informationen über das Geschäft und seine Teilnehmer, die vor oder nach der Unterzeichnung in beliebiger Form erlangt wurden: die Tatsache der Verhandlungen, Namen und Kontaktdaten, Preise und Bedingungen, Lager- und Lieferorte, Bankinformationen, Dokumente und Schriftverkehr. Ein Vermerk „vertraulich“ ist nicht erforderlich.'],
+      ['Pflichten der Teilnehmer', 'Jeder Teilnehmer verwendet die erhaltenen Informationen nur für das Geschäft, schützt sie mindestens so sorgfältig wie eigene und gibt sie ohne schriftliche Zustimmung des Offenlegenden nicht an Dritte weiter. Er darf sie an Mitarbeiter und professionelle Berater weitergeben, die sie für die Arbeit an dem Geschäft benötigen und zur Vertraulichkeit verpflichtet sind. Für deren Verstöße haftet der Teilnehmer.'],
+      ['Ausnahmen', 'Diese Pflichten gelten nicht für Informationen, von denen der Empfänger nachweisen kann, dass sie ihm bereits rechtmäßig bekannt waren, ohne sein Verschulden öffentlich wurden, von ihm unabhängig entwickelt oder rechtmäßig von einem Dritten erlangt wurden. Verlangt ein Gesetz, ein Gericht oder eine Behörde die Offenlegung, legt der Teilnehmer nur das Notwendige offen und informiert den Inhaber der Informationen, soweit zulässig, im Voraus.'],
+      ['Umgehungsverbot', 'Kein Teilnehmer darf selbst oder über verbundene Personen das Geschäft, seine Fortsetzung, wiederholte Lieferungen oder gleichartige Geschäfte mit Gegenparteien abschließen, von denen er durch das Geschäft erfahren hat, und dabei PayMaster und die in der Liste der Parteien, auch unter einem Code, genannten Vermittler umgehen. Ausnahmen bedürfen der schriftlichen Zustimmung von PayMaster und dieser Vermittler. Geschäftsbeziehungen, die nachweislich schon vor dem Geschäft bestanden, sind nicht betroffen.'],
+      ['Codes der Vermittler und Offenlegung der Parteien', 'Vermittler unterzeichnen diese Vereinbarung unter einem Code. PayMaster bewahrt die Zuordnung der Codes zu den Namen auf und legt sie nur zur Beilegung eines Streits, aufgrund gesetzlicher Verpflichtung oder mit Zustimmung des Vermittlers offen. Bis zur letzten Unterschrift sehen die übrigen Teilnehmer nur die jeweiligen Rollen. Ihre Angaben werden allen Parteien offengelegt, sobald alle unterzeichnet haben. Jeder Teilnehmer kennt dieses Verfahren und stimmt ihm zu. Eine Unterschrift unter einem Code ist ebenso verbindlich wie eine Unterschrift mit Namen.'],
+      ['Bestätigungen des Unterzeichners', 'Der Unterzeichner bestätigt, dass das hochgeladene Ausweisdokument sein eigenes ist, dass die Angaben richtig sind und dass er berechtigt ist, für sich selbst oder für das von ihm genannte Unternehmen zu unterzeichnen. Für die Richtigkeit dieser Angaben ist er selbst verantwortlich. Steht ihm aus dem Geschäft eine Zahlung zu, erfolgt sie nur auf eine Wallet oder ein Konto, das ihm oder diesem Unternehmen gehört.'],
+      ['Personenbezogene Daten', 'Nur PayMaster erhält die Kopie des Ausweisdokuments und die Zahlungsdaten. Sie dienen dazu, den Unterzeichner zu identifizieren und Zahlungen auszuführen, werden verschlüsselt gespeichert und nach Abschluss des Geschäfts gelöscht. Die Vereinbarung und das Signaturprotokoll werden als Nachweis aufbewahrt. Jeder Teilnehmer kann Auskunft über seine Daten und deren Berichtigung verlangen.'],
+      ['Laufzeit', `Die Pflichten jedes Teilnehmers zur Vertraulichkeit und zum Umgehungsverbot gelten ab seiner Unterschrift und enden ${years(y, 'ein Jahr', 'Jahre')} nach der letzten Unterschrift. Haben nicht alle unterzeichnet und zieht PayMaster die Vereinbarung zurück, bleiben bereits erhaltene Informationen für denselben Zeitraum ab dem Tag der Rücknahme vertraulich.`],
+      ['Anwendbares Recht und Streitigkeiten', `Es gilt ${law}. Über Streitigkeiten, die nicht durch Verhandlungen beigelegt werden können, entscheiden ${forum}.`],
+      ['Unterzeichnung und Sprache', 'Diese Vereinbarung wird elektronisch über einen persönlichen Link unterzeichnet. Die Parteien erkennen diese Unterschrift und das Signaturprotokoll an: Zeit, IP-Adresse und Prüfsumme des Textes. PayMaster unterzeichnet durch seinen Vertreter, der im Voraus zugestimmt hat, dass seine Unterschrift in jede aus dem PayMaster-Konto versandte Vereinbarung eingefügt wird. Die Vereinbarung ist in englischer, russischer, französischer, spanischer, deutscher, chinesischer und arabischer Sprache abgefasst. Jeder Teilnehmer kann sie in einer dieser Sprachen lesen, eine Unterschrift gilt für alle Fassungen. Bei Abweichungen ist die englische Fassung maßgebend.'],
+    ],
+    zh: [
+      ['协议目的', `各参与方为评估、准备和实施以下交易（下称“本交易”）而交换信息：${e}本协议不要求任何一方必须达成本交易。本交易自身的条件，包括价格和报酬，由各方另行商定。`],
+      ['保密信息', '与本交易及其参与方有关的一切非公开信息，无论在签署之前或之后、以何种形式获得，均为保密信息，包括：洽谈的事实、姓名和联系方式、价格和条件、储存和交付地点、银行信息、文件和往来通信。无需标注“保密”字样。'],
+      ['参与方的义务', '每一参与方仅可将所获信息用于本交易，应以不低于保护自身信息的谨慎程度加以保护，未经信息披露方书面同意，不得向第三方提供。为本交易工作确有需要且负有保密义务的员工和专业顾问，可以获知该等信息。参与方对其违约行为承担责任。'],
+      ['例外情形', '上述义务不适用于接收方能够证明属于下列情形的信息：此前已合法知悉；非因其违约而公开；由其独立开发；从第三方合法取得。如法律、法院或政府机关要求披露，参与方仅披露必要部分，并在允许的情况下事先通知信息所有方。'],
+      ['不规避义务', '任何参与方不得自行或通过关联人，绕过PayMaster以及各方名单中列明的代理人（包括以代码列明的代理人），与其因本交易而得知的交易对方达成本交易、其后续交易、重复供货或同类业务。例外情形须取得PayMaster和上述代理人的书面同意。参与方能够证明在本交易之前已经存在的业务关系不受此限。'],
+      ['代理人代码与各方信息的披露', '代理人以代码签署本协议。PayMaster保存代码与姓名的对应记录，仅在解决争议、法律要求或经代理人同意时披露。在最后一方签署之前，其他参与方仅能看到彼此的角色。全体签署后，其信息向各方披露。每一参与方均知悉并同意该程序。以代码签署与以姓名签署具有同等约束力。'],
+      ['签署人的确认', '签署人确认：所上传的身份证件为其本人证件，所填信息正确，其有权代表本人或其所填公司签署本协议。签署人对上述信息的真实性负责。如签署人因本交易应获得付款，该款项仅支付至属于签署人本人或该公司的钱包或账户。'],
+      ['个人数据', '身份证件副本和收款信息仅由PayMaster接收，用于确认签署人身份和办理付款，以加密形式保存，并在本交易结束后删除。本协议和签署记录作为证据保存。每一参与方均可要求查阅和更正其数据。'],
+      ['期限', `每一参与方的保密义务和不规避义务自其签署之时起生效，至最后一方签署之日后满${y}年时终止。如并非全体均已签署而PayMaster撤回本协议，已经获得的信息自撤回之日起在相同期限内仍须保密。`],
+      ['适用法律与争议', `本协议适用${law}。无法协商解决的争议由${forum}审理。`],
+      ['签署与语言', '本协议通过个人专属链接以电子方式签署。各方认可该签名以及签署记录：时间、IP地址和文本校验值。PayMaster由其代表签署，该代表已事先同意将其签名置于从PayMaster账户发出的每一份协议。本协议以英文、俄文、法文、西班牙文、德文、中文和阿拉伯文写成。参与方可以阅读其中任何一种语言的版本，一次签名适用于所有版本。各版本如有不一致，以英文版本为准。'],
+    ],
+    ar: [
+      ['موضوع الاتفاقية', `يتبادل المشاركون المعلومات من أجل تقييم الصفقة التالية («الصفقة») والتحضير لها وتنفيذها: ${e} لا تلزم هذه الاتفاقية أي طرف بإبرام الصفقة. ويتفق على شروط الصفقة نفسها، بما فيها السعر والأتعاب، بشكل منفصل.`],
+      ['المعلومات السرية', 'تعد سرية جميع المعلومات غير العلنية المتعلقة بالصفقة والمشاركين فيها، سواء وردت قبل التوقيع أو بعده وبأي شكل كان: وجود المفاوضات، والأسماء وبيانات الاتصال، والأسعار والشروط، وأماكن التخزين والتسليم، والمعلومات المصرفية، والمستندات والمراسلات. ولا يشترط وضع عبارة «سري».'],
+      ['التزامات المشاركين', 'يستخدم كل مشارك المعلومات التي يتلقاها لغرض الصفقة فقط، ويحميها بعناية لا تقل عن عنايته بمعلوماته الخاصة، ولا ينقلها إلى الغير دون موافقة خطية ممن أفصح عنها. ويجوز إطلاع الموظفين والمستشارين المهنيين الذين يحتاجون إليها للعمل على الصفقة والملزمين بالسرية. ويتحمل المشارك المسؤولية عن مخالفاتهم.'],
+      ['الاستثناءات', 'لا تسري هذه الالتزامات على المعلومات التي يستطيع المتلقي إثبات أنها كانت معروفة له سابقا بصورة مشروعة، أو أصبحت علنية دون مخالفة منه، أو طورها بشكل مستقل، أو حصل عليها بصورة مشروعة من الغير. وإذا اشترط القانون أو محكمة أو جهة حكومية الإفصاح، يفصح المشارك عن القدر الضروري فقط، ويخطر صاحب المعلومات مسبقا متى كان ذلك مسموحا.'],
+      ['عدم الالتفاف', 'لا يجوز لأي مشارك، بنفسه أو من خلال أشخاص مرتبطين به، أن يبرم الصفقة أو استمرارها أو توريدات متكررة أو عمليات من النوع نفسه مع أطراف مقابلة عرفها بفضل الصفقة، متجاوزا PayMaster والوكلاء المذكورين في قائمة الأطراف، بمن فيهم المذكورون برموز. ويتطلب أي استثناء موافقة خطية من PayMaster ومن هؤلاء الوكلاء. ولا يمس هذا الحظر العلاقات التجارية التي يستطيع المشارك إثبات وجودها قبل الصفقة.'],
+      ['رموز الوكلاء والكشف عن الأطراف', 'يوقع الوكلاء هذه الاتفاقية برموز. ويحتفظ PayMaster بسجل يربط الرموز بالأسماء ولا يكشف عنه إلا لحل نزاع أو بموجب القانون أو بموافقة الوكيل. وحتى آخر توقيع، لا يرى المشاركون الآخرون سوى أدوار بعضهم بعضا. ويكشف عن بياناتهم لجميع الأطراف بعد توقيع الجميع. ويعلم كل مشارك بهذا الإجراء ويوافق عليه. والتوقيع برمز ملزم كالتوقيع بالاسم.'],
+      ['إقرارات الموقع', 'يقر الموقع بأن وثيقة الهوية المرفوعة تخصه، وأن البيانات المقدمة صحيحة، وأنه مخول بالتوقيع عن نفسه أو عن الشركة التي ذكرها. وهو المسؤول عن صحة هذه البيانات. وإذا استحقت له دفعة بموجب الصفقة، فلا تحول إلا إلى محفظة أو حساب يعود إليه أو إلى تلك الشركة.'],
+      ['البيانات الشخصية', 'يتلقى PayMaster وحده نسخة وثيقة الهوية وبيانات الدفع. وهي ضرورية لتحديد هوية الموقع وتنفيذ المدفوعات، وتحفظ مشفرة وتحذف بعد إغلاق الصفقة. وتحفظ الاتفاقية وسجل التوقيع كدليل. ويحق لكل مشارك طلب الاطلاع على بياناته وتصحيحها.'],
+      ['المدة', `تسري التزامات كل مشارك بالسرية وعدم الالتفاف من لحظة توقيعه وتنتهي بعد ${yearsAr(y)} من آخر توقيع. وإذا لم يوقع الجميع وسحب PayMaster الاتفاقية، تبقى المعلومات التي سبق تلقيها سرية للمدة نفسها من تاريخ السحب.`],
+      ['القانون الواجب التطبيق والنزاعات', `يسري على هذه الاتفاقية ${law}. وتفصل ${forum} في النزاعات التي يتعذر حلها بالتفاوض.`],
+      ['التوقيع واللغة', 'توقع هذه الاتفاقية إلكترونيا عبر رابط شخصي. ويقبل الأطراف هذا التوقيع وسجل التوقيع: الوقت وعنوان IP وبصمة النص. ويوقع PayMaster من خلال ممثله الذي وافق مسبقا على وضع توقيعه على كل اتفاقية ترسل من حساب PayMaster. حررت الاتفاقية باللغات الإنجليزية والروسية والفرنسية والإسبانية والألمانية والصينية والعربية. ويمكن لكل مشارك قراءتها بأي من هذه اللغات، ويسري توقيع واحد على جميع النسخ. وعند الاختلاف تعتمد النسخة الإنجليزية.'],
     ],
   }[l];
-  if (x) T.push([{ ru: 'Дополнительное условие', en: 'Additional term', fr: 'Condition supplémentaire' }[l], dot(x)]);
+  if (x) T.push([L7('Additional term', 'Дополнительное условие', 'Condition supplémentaire', 'Condición adicional', 'Zusätzliche Bedingung', '补充条款', 'شرط إضافي')[l], dot(x)]);
+  if (d.sample) T.push([SAMPLE[l], L7('This document was created to test the site. It has no legal force, whoever signs it.', 'Документ создан для проверки сайта. Юридической силы он не имеет, кто бы его ни подписал.', 'Ce document a été créé pour tester le site. Il n’a aucune valeur juridique, quel qu’en soit le signataire.', 'Este documento se ha creado para probar el sitio. No tiene validez jurídica, lo firme quien lo firme.', 'Dieses Dokument wurde zum Testen der Website erstellt. Es ist rechtlich nicht verbindlich, unabhängig davon, wer es unterzeichnet.', '本文件仅用于测试网站，无论由谁签署均不具有法律效力。', 'أنشئ هذا المستند لاختبار الموقع، وليس له أي أثر قانوني أيا كان الموقع عليه.')[l]]);
   return T;
 }
-// Единый текст, от которого считается контрольная сумма. Личных данных сторон в нём нет.
+// Единый текст на всех языках. От него считается контрольная сумма, из него же документ показывается на экране и в PDF.
+const SEP = '\n==========\n\n';
 export function bodyText(d, number) {
-  const part = l => [HEADING[l], number, d.title[l], '', WORDS[l].parties + ':', ...d.parties.map((p, i) => `${i + 1}. ${p.label[l]}${p.code ? ' · ' + p.code : ''}`), `${d.parties.length + 1}. PayMaster · ${WORDS[l].operator}`, '', ...clauses(d, l).map(([h, t], i) => `${i + 1}. ${h}\n${t}\n`)].join('\n');
-  return d.langs.map(part).join('\n==========\n\n');
+  const part = l => [HEADING[l] + (d.sample ? ' · ' + SAMPLE[l] : ''), number, d.title[l], '', WORDS[l].parties + ':', ...d.parties.map((p, i) => `${i + 1}. ${p.label[l]}${p.code ? ' · ' + p.code : ''}`), `${d.parties.length + 1}. PayMaster · ${WORDS[l].operator}`, '', ...clauses(d, l).map(([h, t], i) => `${i + 1}. ${h}\n${t}\n`)].join('\n');
+  return d.langs.map(part).join(SEP);
 }
+export function readBody(body, langs) {
+  return Object.fromEntries(body.split(SEP).map((part, i) => { const [head, , ...cl] = part.trimEnd().split('\n\n'), [heading, , title] = head.split('\n'); return [langs[i], { heading, title, clauses: cl.map(c => { const k = c.indexOf('\n'); return [c.slice(0, k).replace(/^\d+\. /, ''), c.slice(k + 1)] }) }] }));
+}
+export const EMAIL = /^[^\s@<>",;:]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+// Ошибка для кабинета: код и, если нужно, номер участника или язык.
+const bad = (code, arg = '') => { throw Error('v:' + code + ':' + arg) };
 export function normalize(raw) {
-  const need = (ok, m) => { if (!ok) throw Error(m) };
-  const clean = (s, min, max, what) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); need(s.length >= min, `Заполните: ${what}.`); need(s.length <= max, `Слишком длинно: ${what} (до ${max} знаков).`); return s };
-  const langs = raw.langs; need(Array.isArray(langs) && langs.length === 2 && langs[0] !== langs[1] && langs.every(l => Object.hasOwn(LANGS, l)), 'Выберите два языка.');
-  const pair = (o, min, max, what) => Object.fromEntries(langs.map(l => [l, clean(o?.[l], min, max, `${what} (${LANGS[l]})`)]));
-  const years = Number(raw.years); need(Number.isInteger(years) && years >= 1 && years <= 15, 'Срок - от 1 до 15 лет.');
-  need(langs.includes(raw.prevail), 'Выберите главную версию.');
-  const preset = Object.hasOwn(LAWS, raw.lawKey) ? LAWS[raw.lawKey] : null; need(preset, 'Выберите применимое право.');
-  need(Array.isArray(raw.parties) && raw.parties.length >= 2 && raw.parties.length <= 12, 'Участников должно быть от 2 до 12.');
+  const clean = (s, min, max, code, arg) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); if (s.length < min) bad(code, arg); if (s.length > max) bad('long', arg); return s };
+  const pair = (o, min, max, code) => Object.fromEntries(ALL.map(l => [l, clean(o?.[l], min, max, code, l)]));
+  const y = Number(raw.years); if (!Number.isInteger(y) || y < 1 || y > 15) bad('years');
+  if (!Object.hasOwn(LAWS, raw.lawKey)) bad('law'); const preset = LAWS[raw.lawKey];
+  if (!Array.isArray(raw.parties) || raw.parties.length < 2 || raw.parties.length > 12) bad('count');
   const seen = new Set;
   const parties = raw.parties.map((p, i) => {
-    const n = `участник ${i + 1}`; need(p.role === 'other' || Object.hasOwn(ROLES, p.role), `Выберите роль: ${n}.`);
-    const email = String(p.email || '').trim().toLowerCase(); need(/^[^\s@<>",;:]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) && email.length < 200, `Проверьте почту: ${n}.`);
-    need(!seen.has(email), `Одна почта указана дважды: ${email}.`); seen.add(email);
-    const agent = p.role === 'other' ? !!p.agent : !!ROLES[p.role].agent;
-    const label = p.role === 'other' ? pair(p.label, 2, 60, `роль, ${n}`) : Object.fromEntries(langs.map(l => [l, ROLES[p.role][l]]));
-    return { role: p.role, agent, label, email };
+    if (p.role !== 'other' && !Object.hasOwn(ROLES, p.role)) bad('role', i + 1);
+    const email = String(p.email || '').trim().toLowerCase(); if (!EMAIL.test(email) || email.length > 200) bad('email', i + 1);
+    if (seen.has(email)) bad('twice', email); seen.add(email);
+    const agent = p.role === 'other' ? !!p.agent : !!ROLES[p.role].agent, r = ROLES[p.role];
+    return { role: p.role, agent, label: p.role === 'other' ? pair(p.label, 1, 120, 'tr') : Object.fromEntries(ALL.map(l => [l, r[l]])), email, lang: ALL.includes(p.lang) ? p.lang : 'en' };
   });
-  const pick = o => Object.fromEntries(langs.map(l => [l, o[l]]));
-  const extra = langs.some(l => (raw.extra?.[l] || '').trim()) ? pair(raw.extra, 3, 1500, 'дополнительное условие') : null;
-  return { langs, title: pair(raw.title, 3, 120, 'название'), essence: pair(raw.essence, 10, 1200, 'суть сделки'), extra, years, prevail: raw.prevail, lawKey: raw.lawKey, law: pick(preset.law), forum: pick(preset.forum), parties };
+  const extra = ALL.some(l => (raw.extra?.[l] || '').trim()) ? pair(raw.extra, 2, 4000, 'tr') : null;
+  return { langs: ALL, title: pair(raw.title, 2, 300, 'tr'), essence: pair(raw.essence, 4, 3600, 'tr'), extra, years: y, prevail: 'en', lawKey: raw.lawKey, law: preset.law, forum: preset.forum, parties };
 }

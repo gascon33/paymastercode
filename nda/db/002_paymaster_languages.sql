@@ -1,0 +1,10 @@
+create table nda.admins(id int generated always as identity primary key, role text not null unique check(role in('owner','paymaster')), email text not null unique, lang text not null default 'ru', pass_hash text, setup_hash text unique, setup_expires timestamptz, created timestamptz not null default now(), joined_at timestamptz);
+create table nda.company(id int primary key default 1 check(id=1), details_enc text, signature_enc text, signed_at timestamptz, updated_at timestamptz);
+alter table nda.admins enable row level security;
+alter table nda.company enable row level security;
+insert into nda.company(id) values(1);
+insert into nda.admins(role,email,lang,pass_hash,joined_at) select 'owner',email,'ru',pass_hash,now() from nda.owner where pass_hash is not null and email is not null;
+alter table nda.sessions add column admin_id int references nda.admins(id);
+update nda.sessions set admin_id=(select id from nda.admins where role='owner');
+create index on nda.sessions(admin_id);
+alter table nda.log add column actor text;
