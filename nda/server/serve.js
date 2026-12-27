@@ -23,7 +23,7 @@ export function serve({ postgres, env, name, schema, key, main, sites, test = fa
   return async r => {
     if (r.method !== 'POST') return out(405, { error: 'not_found' });
     try {
-      const o = r.headers.get('origin') || '', api = await ready(sites.includes(o) ? o : main), k = r.headers.get('x-tick'); if (k) { if (k !== inner) return out(404, { error: 'not_found' }); return out(200, (await r.text()).includes('"probe"') ? await probe() : await (await ready(main)).tick()) }
+      const o = r.headers.get('origin') || '', api = await ready(sites.includes(o) ? o : main), k = r.headers.get('x-tick'); if (k) { if (k !== inner) return out(404, { error: 'not_found' }); return out(200, (await r.text()).includes('"probe"') ? { ...await probe(), translate: await (await ready(main)).probe() } : await (await ready(main)).tick()) }
       const t = await r.text(); if (t.length > 6_800_000) return out(413, { error: 'passport_size' });
       return out(200, await api(JSON.parse(t), { ip: (r.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown', ua: (r.headers.get('user-agent') || '').slice(0, 300), auth: r.headers.get('x-session') || '' }));
     } catch (e) { if (e instanceof UserError) return out(e.status, { error: e.message }); console.error(name, e.message); return out(500, { error: 'server' }) }

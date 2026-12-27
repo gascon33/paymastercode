@@ -197,5 +197,8 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
     if (Object.hasOwn(actions, x?.action)) { await rate('ip' + ctx.ip, 240, 300); return actions[x.action](x, ctx) }
     need(Object.hasOwn(own, x?.action), 'not_found', 404); const me = await who(ctx.auth); return own[x.action](x, { ...ctx, me });
   };
-  run.tick = async () => { const r = await D.tick(); await H.tick(); return r }; return run;
+  run.tick = async () => { const r = await D.tick(); await H.tick(); return r };
+  // Пробная фраза переводчику тем же путём, что и сообщения чата.
+  run.probe = async () => { try { return translate ? (await translate(['Предлагаем 300 тыс тонн дизеля в месяц'], await ticket(Date.now() + 12e4))).texts : 'off' } catch (e) { return e.message } };
+  return run;
 }
