@@ -1,0 +1,5 @@
+import assert from 'assert'; import { numbers, sameNumbers, expand } from '../src/numbers.js';
+const src = '300 тыс тонн в месяц, ФОБ Фуджейра'; assert.deepEqual(numbers(src), [300000]); assert.equal(expand(src), '300 000 тонн в месяц, ФОБ Фуджейра');
+for (const t of ['300 thousand metric tons per month', '300,000 metric tons', '30万吨/月', '300 mille tonnes métriques', '300 000 tonnes', '300.000 Tonnen', '300 mil toneladas', '300 ألف طن', '٣٠٠٬٠٠٠ طن', '300 Tsd. Tonnen']) assert(sameNumbers(src, t), t);
+for (const t of ['300 metric tons per month', '30 000 tonnes', '3万吨']) assert(!sameNumbers(src, t), t);
+assert(sameNumbers('Дизель EN590, 1,5 млн тонн, 12 месяцев, 2 партии по 50 тыс.', 'EN590 diesel, 1.5 million tons, 12 months, 2 lots of 50,000')); assert.equal(expand('EN590, 1,5 млн. тонн, 50 тысяч тонн, 12 мес'), 'EN590, 1 500 000 тонн, 50 000 тонн, 12 мес'); assert.equal(expand('10 миль, 3 млрд'), '10 миль, 3 000 000 000'); assert.equal(expand('Без чисел'), 'Без чисел'); console.log('числа: ok');

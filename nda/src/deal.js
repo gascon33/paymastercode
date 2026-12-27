@@ -2,6 +2,7 @@
 import { LANGS, ALL, LAWS, SAMPLE, WORDS, EMAIL, normalize, bodyText, readBody } from './text.js';
 import { GROUPS, CURR, FREQ, MAINS, groupName, agentLabel, money, freqText, num, pmGroups, checkTerms, fill, cut } from './deal-text.js';
 import { DC } from './deal-i18n.js';
+import { sameNumbers } from './numbers.js';
 import { root, $, $$, esc, of, f, c, lang, S, W, setW, api, run, say, fail, toast, stay, field, chips, onChips, langSel, ask, confirmBox, paper, ownerHead, home, ownerDoc, translate, actor, dateOf, amountField, payList } from './app.js';
 const d = () => DC[lang], when = t => dateOf(t, true);
 export const fmt = (v, cur) => `${num(Number(v) % 1 ? Number(v).toFixed(2) : String(v), lang)}${cur ? ' ' + cur : ''}`.replace(/ /g, '\u00a0');
@@ -35,10 +36,12 @@ export function wizard() {
     }, c.translating);
   } else {
     const X = W.raw.extra.trim(), data = () => ({ v: 2, title: W.tr.title, essence: W.tr.essence, extra: X ? W.tr.extra : {}, years: W.years, lawKey: W.lawKey, seller: W.seller, buyer: W.buyer, groups: W.groups }), items = [['title', c.title, {}], ['essence', c.essence, { area: 5, max: 3600 }], ...(X ? [['extra', c.extra, { area: 3, max: 4000 }]] : [])]; W.grab = null;
-    root.innerHTML = `${bar}<section class="card"><h2>${c.trT}</h2><p class="note">${c.trOk}</p>${chips('dl', ALL.map(l => [l, LANGS[l]]), W.view)}<div id="tr"></div></section><section class="card"><h2>${c.who}</h2><ul class="stat">${people().map(([, l, p]) => `<li><span>${esc(of(l))}</span><b dir="ltr">${esc(p.email)}</b></li>`).join('')}</ul></section><section class="doc open"><div class="dochead"><h2>${c.docT}</h2></div><div id="paper"></div></section>${foot(c.sendAll)}`;
-    const draw = () => { try { const x = normalize(data()); x.sample = !real; x.parties = x.parties.map(p => ({ ...p, code: p.agent ? 'AG-•••' : null })); $('#paper').innerHTML = paper({ data: x, sample: !real, text: readBody(bodyText(x, c.draft), ALL), number: c.draft, operator: real ? { ...S.company.details, kind: 'company', signature: S.company.signature } : null, parties: x.parties }, W.view) } catch (e) { $('#paper').innerHTML = `<p class="note bad pd">${esc(say(e))}</p>` } };
+    root.innerHTML = `${bar}<section class="card"><h2>${c.trT}</h2><p class="note">${c.trOk}</p>${chips('dl', ALL.map(l => [l, LANGS[l]]), W.view)}<p class="iss" id="nm" hidden></p><div id="tr"></div></section><section class="card"><h2>${c.who}</h2><ul class="stat">${people().map(([, l, p]) => `<li><span>${esc(of(l))}</span><b dir="ltr">${esc(p.email)}</b></li>`).join('')}</ul></section><section class="doc open"><div class="dochead"><h2>${c.docT}</h2></div><div id="paper"></div></section>${foot(c.sendAll)}`;
+    // Числа каждого языка сверяются с тем, что написал админ, и после ручной правки тоже.
+    const differ = () => ALL.filter(l => items.some(([k]) => !sameNumbers(W.raw[k], W.tr[k][l]))).map(l => LANGS[l]).join(', ');
+    const draw = () => { const nm = differ(); $('#nm').hidden = !nm; $('#nm').textContent = f(d().nums, { n: nm }); try { const x = normalize(data()); x.sample = !real; x.parties = x.parties.map(p => ({ ...p, code: p.agent ? 'AG-•••' : null })); $('#paper').innerHTML = paper({ data: x, sample: !real, text: readBody(bodyText(x, c.draft), ALL), number: c.draft, operator: real ? { ...S.company.details, kind: 'company', signature: S.company.signature } : null, parties: x.parties }, W.view) } catch (e) { $('#paper').innerHTML = `<p class="note bad pd">${esc(say(e))}</p>` } };
     const form = () => { $('#tr').innerHTML = items.map(([k, l, o]) => field('t_' + k, l, W.tr[k][W.view], { max: 300, ...o })).join(''); items.forEach(([k]) => $('#t_' + k).oninput = e => { W.tr[k][W.view] = e.target.value; draw() }) }; form(); draw(); onChips(root, 'dl', v => { W.view = v; form(); draw() });
-    $('#bk').onclick = () => { W.step = 2; wizard() }; $('#nx').onclick = e => run(e.target, async () => { normalize(data()); const x = await api('dealCreate', { data: data() }); setW(null); toast(x.docs[0].parties.every(p => p.mail === 'sent') ? c.allSent : c.notAll); stay(); dealPage(x); scrollTo(0, 0) }, c.sending);
+    $('#bk').onclick = () => { W.step = 2; wizard() }; $('#nx').onclick = e => run(e.target, async () => { normalize(data()); const nm = differ(); if (nm && !await confirmBox(d().numsQ, f(d().nums, { n: nm }), c.sendAll)) return; const x = await api('dealCreate', { data: data() }); setW(null); toast(x.docs[0].parties.every(p => p.mail === 'sent') ? c.allSent : c.notAll); stay(); dealPage(x); scrollTo(0, 0) }, c.sending);
   }
 }
 
