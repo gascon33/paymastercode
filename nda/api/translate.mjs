@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return out(405, { error: 'method' });
     const { texts } = req.body || {}, session = String(req.headers['x-session'] || '');
     if (!session || !Array.isArray(texts) || !texts.length || texts.length > 16 || texts.some(t => typeof t !== 'string' || !t.trim() || t.length > 1600)) return out(400, { error: 'input' });
-    const ok = await fetch(process.env.NDA_API || 'https://uozgyvdaaximztbrtgmp.supabase.co/functions/v1/nda', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': session }, body: '{"action":"check"}' });
+    const ok = await fetch(process.env.NDA_API || 'https://uozgyvdaaximztbrtgmp.supabase.co/functions/v1/nda-test', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': session }, body: '{"action":"check"}' });
     if (!ok.ok) return out(401, { error: 'login' });
     const key = req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
     const parts = await Promise.all(GROUPS.map(g => group(g, texts, key))), all = Object.assign({}, ...parts), source = N[parts[0].source] ? parts[0].source : null;
