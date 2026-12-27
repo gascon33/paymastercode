@@ -195,5 +195,5 @@ export const payList = r => { const t = T[lang]; return ask(`<h2>${c.payout}</h2
 // Копия без имён агентов: в таком виде документ видят участники.
 const pub = v => v.kind === 'pay' ? { ...v, parties: v.parties.map(p => ({ ...p, mine: true })) } : ({ ...v, parties: v.parties.map(p => p.agent ? { ...p, details: null, signature: null } : p) });
 addEventListener('beforeunload', e => { if (dirty() || (tok && mine.name && view && !view.parties.find(p => p.mine)?.signed)) e.preventDefault() });
-function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (!session) return login(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
+function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('setup')) setup(h.get('setup')); else if (h.get('in')) { /* только тестовая копия: вход по личной ссылке */ tok = ''; keep(h.get('in')); history.replaceState(null, '', '/'); route() } else { tok = ''; setLang(browserLang()); if (!session) return login(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
 addEventListener('hashchange', route); route();
