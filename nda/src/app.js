@@ -68,6 +68,7 @@ async function readFile(f) {
 // ---------- страница участника
 const mine = {}; let pass = null, view = null, expanded = false;
 async function party() {
+  head(); root.innerHTML = '<div class="load" aria-busy="true"><i></i></div>';
   try { view = await api('open', { t: tok }) } catch (e) { lang = (navigator.language || 'en').slice(0, 2); if (!T[lang]) lang = 'en'; head(); root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`; return }
   const nav = (navigator.languages || [navigator.language]).map(x => x.slice(0, 2)); lang = nav.find(x => view.data.langs.includes(x)) || (view.data.langs.includes('en') ? 'en' : view.data.langs[0]); drawParty();
 }
@@ -99,7 +100,7 @@ function setup(code) { head(); root.innerHTML = `<section class="card narrow"><h
 const ownerHead = () => { head(`<button class="tl" id="tp">PayMaster</button><button class="tl" id="to">Выйти</button>`); $('#tp').onclick = () => profile(); $('#to').onclick = () => run(null, async () => { try { await api('logout') } finally { keep(''); login() } }) };
 const ST = { open: 'На подписи', signed: 'Подписан', cancelled: 'Отозван', closed: 'Сделка закрыта' };
 async function home() {
-  lang = 'ru'; document.title = 'NDA · PayMasterCode'; ownerHead(); root.innerHTML = '<div class="load"></div>'; let r; try { r = await api('list') } catch (e) { if (e.message !== 'login') { root.innerHTML = `<section class="card center"><p>${say(e)}</p><button class="main" id="again">Повторить</button></section>`; $('#again').onclick = home } return }
+  lang = 'ru'; document.title = 'NDA · PayMasterCode'; ownerHead(); root.innerHTML = '<div class="load" aria-busy="true"><i></i></div>'; let r; try { r = await api('list') } catch (e) { if (e.message !== 'login') { root.innerHTML = `<section class="card center"><p>${say(e)}</p><button class="main" id="again">Повторить</button></section>`; $('#again').onclick = home } return }
   root.innerHTML = `<button class="main big" id="new">Создать NDA</button>${r.docs.length ? `<ul class="docs">${r.docs.map(d => `<li><button data-id="${d.id}"><span><b>${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${ST[d.status]}<small>${d.issues ? 'есть замечание' : `${d.signed} из ${d.total}`}</small></span></button></li>`).join('')}</ul>` : `<section class="card center"><p>Пока нет ни одного NDA.</p></section>`}`;
   $('#new').onclick = e => run(e.target, async () => { const p = await api('profile'); if (!p.profile) { toast('Один раз заполните данные PayMaster: он подписывает каждый NDA.'); keepToast = true; return profile(() => wizard()) } wizard() }); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id }))));
 }
