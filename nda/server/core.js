@@ -20,14 +20,14 @@ export function makeApi({ sql, secret, mail, site }) {
   async function notify(type, doc, { party, note, only } = {}) {
     const all = await sql`select * from admins where joined_at is not null`, pm = all.find(a => a.role === 'paymaster');
     for (const a of all.filter(a => !only || a.role === only)) {
-      try { await mail(type, { to: a.email, link: site + '/', langs: [a.lang], title: doc?.data.title, number: doc?.number, role: party?.label, note, deal: !!doc?.deal_id, copy: a.role === 'owner' && !!pm && !only }) } catch (e) { console.error('notify', type, e.message) }
+      try { await mail(type, { to: a.email, link: site + '/#cab', langs: [a.lang], test: !!doc?.data.sample, title: doc?.data.title, number: doc?.number, role: party?.label, note, deal: !!doc?.deal_id, copy: a.role === 'owner' && !!pm && !only }) } catch (e) { console.error('notify', type, e.message) }
     }
   }
   // Вид письма зависит от документа: у старых NDA всё как было.
   const letterOf = (doc, type) => !doc.deal_id ? type : type === 'invite' ? { nda: 'invite', com: 'com', pay: 'pay' }[doc.kind] : type === 'done' ? { nda: 'nda_on', com: 'com_on', pay: 'pay_on' }[doc.kind] : type === 'remind' ? 'remind2' : type;
   async function send(p, doc, type, note) {
     let status; const langs = type === 'invite' ? [...new Set(['en', isLang(p.lang)])] : [isLang(p.lang)];
-    try { status = await mail(letterOf(doc, type), { to: p.email, link: link(await dec(p.token_enc)), langs, title: doc.data.title, number: doc.number, role: p.label, note, due: p.required && doc.status === 'open' ? doc.due_at : null }) ? 'sent' : 'off' } catch (e) { console.error('mail', e.message); status = 'failed' }
+    try { status = await mail(letterOf(doc, type), { to: p.email, link: link(await dec(p.token_enc)), langs, test: !!doc.data.sample, title: doc.data.title, number: doc.number, role: p.label, note, due: p.required && doc.status === 'open' ? doc.due_at : null }) ? 'sent' : 'off' } catch (e) { console.error('mail', e.message); status = 'failed' }
     await sql`update parties set mail_status=${status},mail_at=now() where id=${p.id}`; await log(sql, doc.id, p.id, `mail_${type}_${status}`, null);
     if (status === 'failed') await notify('failed', doc, { party: p, note: p.email });
     return status;
@@ -128,8 +128,9 @@ export function makeApi({ sql, secret, mail, site }) {
     async check() { return { ok: true } },
     async settings(_, { me }) {
       const [pm] = await sql`select email,lang,joined_at,setup_expires from admins where role='paymaster'`, [c] = await sql`select * from company`;
-      return { me: { role: me.role, email: me.email, lang: me.lang }, pm: pm ? { email: pm.email, joined: pm.joined_at, expired: !pm.joined_at && !(pm.setup_expires > new Date()) } : null, company: { details: await dec(c.details_enc), signature: await dec(c.signature_enc), signed: c.signed_at } };
+      return { me: { role: me.role, email: me.email, lang: me.lang }, test: me.test_mode || !c.signed_at, pm: pm ? { email: pm.email, joined: pm.joined_at, expired: !pm.joined_at && !(pm.setup_expires > new Date()) } : null, company: { details: await dec(c.details_enc), signature: await dec(c.signature_enc), signed: c.signed_at } };
     },
+    async setTest(x, { me, ip }) { await sql`update admins set test_mode=${x.on === true} where id=${me.id}`; await log(sql, null, null, x.on === true ? 'test_on' : 'test_off', ip, null, me.role); return { ok: true } },
     async saveMe(x, { me }) {
       const email = isMail(x.email), [z] = await sql`select 1 from admins where email=${email} and id<>${me.id}`; need(!z, 'email_used');
       await sql`update admins set email=${email},lang=${isLang(x.lang, me.lang)} where id=${me.id}`; return { ok: true };
@@ -170,7 +171,7 @@ export function makeApi({ sql, secret, mail, site }) {
     // Новая почта = новая ссылка: старая сразу перестаёт работать.
     async email(x, { ip, me }) {
       const p = await one(x.party), d = await getDoc(p.doc_id); need((d.status === 'open' || (d.status === 'signed' && !p.required)) && !p.signed_at, 'closed'); const email = isMail(x.email), t = token();
-      if (p.member_id) { const [z] = await sql`select 1 from members m join docs d on d.deal_id=m.deal_id where d.id=${d.id} and m.email=${email} and m.id<>${p.member_id}`; need(!z, 'v:twice:'); await sql`update members set email=${email} where id=${p.member_id}` }
+      if (p.member_id) { const [z] = await sql`select 1 from members m join docs d on d.deal_id=m.deal_id where d.id=${d.id} and m.email=${email} and m.id<>${p.member_id}`; need(!z || d.data.sample, 'v:twice:'); await sql`update members set email=${email} where id=${p.member_id}` }
       await sql`update parties set email=${email},token_hash=${await sha(t)},token_enc=${await enc(t)},opened_at=null where id=${p.id}`; await log(sql, d.id, p.id, 'email_changed', ip, null, me.role); await send((await one(p.id)), d, 'invite'); return ownerView(d);
     },
     async resign(x, { ip, me }) {

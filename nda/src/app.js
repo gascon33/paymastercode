@@ -41,7 +41,7 @@ export function paper(v, l, me) {
   const person = p => { const q = p.mine && me ? me : p.details, open = q && (q.name || q.company); return `<li><div><b>${esc(of(p.label, l))}${code(p)}</b>${open ? `<span dir="auto">${q.kind === 'company' ? `${esc(q.company || '…')}${q.reg ? `, ${w.reg} ${esc(q.reg)}` : ''}<br>${w.represented} ${esc(q.name || '…')}${q.position ? `, ${esc(q.position)}` : ''}` : esc(q.name)}${q.address || q.country ? `<br>${esc([q.address, q.country].filter(Boolean).join(', '))}` : ''}</span>` : ''}</div>${p.signature ? `<img src="${esc(p.signature)}" alt="">` : `<em>${p.sample ? SAMPLE[l].split(' · ')[0] : p.signed ? w.signed : w.awaiting}</em>`}</li>` };
   return `<article class="paper" lang="${l}" dir="${RTL(l) ? 'rtl' : 'ltr'}"><header><b>PayMasterCode</b><span>${esc(v.number)}</span></header><h1>${esc(t.heading)}</h1><p class="sub">${esc(t.title)}</p>${t.clauses.map(([h, x], i) => `<h2>${i + 1}. ${esc(h)}</h2><p>${esc(x)}</p>`).join('')}<h2>${w.sheet}</h2><ol class="people">${v.parties.map(person).join('')}${person({ label: { [l]: 'PayMaster · ' + w.operator }, details: v.operator, signature: v.operator?.signature, signed: v.kind === 'com' || v.kind === 'pay' ? v.accepted : true, sample: !v.operator && (v.sample ?? true) && !(v.kind !== 'nda' && v.kind && !v.accepted) })}</ol></article>`;
 }
-const head = (right = '', change) => { if (!keepToast) $('#toast').hidden = true; keepToast = false; top.innerHTML = `<div class="brand" dir="ltr">PayMaster<i>Code</i></div><div class="right">${right}${langSel('lg', lang)}</div>`; $('#lg').onchange = e => { setLang(e.target.value); store('pmc-lang', lang); change() } };
+const head = (right = '', change) => { if (!keepToast) $('#toast').hidden = true; keepToast = false; top.hidden = false; top.innerHTML = `<div class="brand" dir="ltr">PayMaster<i>Code</i></div><div class="right">${right}${langSel('lg', lang)}</div>`; $('#lg').onchange = e => { setLang(e.target.value); store('pmc-lang', lang); change() } };
 async function pdf(v) {
   const { makePdf } = await import('./pdf.js'), file = new File([await makePdf(v, lang, async n => { const r = await fetch(`/f/${n}.ttf`).catch(() => null); if (!r?.ok) throw new ApiError('network_down'); return r.arrayBuffer() })], v.number + '.pdf', { type: 'application/pdf' });
   const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
@@ -122,6 +122,13 @@ function drawParty() {
   const H = $('#chf'); if (H) $('#cb').onclick = () => { $('#cb').hidden = true; H.hidden = false; const get = bindPay(H), sg = pad($('.pad', H)); H.onsubmit = e => { e.preventDefault(); run($('.main', H), async () => { const payout = get(), signature = sg(); if (!signature) fail('signature'); view = await api('change', { t: tok, payout, signature }); drawParty(); scrollTo(0, 0) }, t.wait) } };
 }
 
+// ---------- стартовая страница: один экран, язык берётся из телефона, его можно сменить
+const inside = v => { try { if (v === undefined) return sessionStorage.getItem('pmc-in'); v ? sessionStorage.setItem('pmc-in', '1') : sessionStorage.removeItem('pmc-in') } catch { return '1' } };
+function start() {
+  setLang(browserLang()); tok = ''; const D = DC[lang]; head('', start); top.hidden = true; document.title = 'PayMasterCode';
+  root.innerHTML = `<section class="start"><div class="brand" dir="ltr">PayMaster<i>Code</i></div><div class="mid"><h1>${D.land}</h1><button class="main" id="go">${session ? D.cabGo : c.enter}</button><p>${c.partyHint}</p></div>${chips('sl', ALL.map(l => [l, LANGS[l]]), lang)}</section>`;
+  onChips(root, 'sl', l => { setLang(l); store('pmc-lang', l); if (session) api('setLang', { lang: l }).catch(() => { }); start() }); $('#go').onclick = e => session ? run(e.target, () => enter()) : login();
+}
 // ---------- вход
 function login() {
   setLang(browserLang()); tok = ''; head('', login);
@@ -143,21 +150,21 @@ async function setup(key) {
 }
 
 // ---------- кабинет
-export let S = null; const enter = async () => { S = await api('settings'); setLang(store('pmc-lang') || S.me.lang); if (lang !== S.me.lang) api('setLang', { lang }).catch(() => { }); home() };
+export let S = null; const enter = async () => { S = await api('settings'); inside(1); setLang(store('pmc-lang') || S.me.lang); if (lang !== S.me.lang) api('setLang', { lang }).catch(() => { }); home() };
 export const ownerHead = again => { head(`<button class="tl" id="tp">${c.settings}</button>`, () => { api('setLang', { lang }).catch(() => { }); again() }); $('#tp').onclick = () => run(null, settings) };
 export async function home() {
   tok = ''; document.title = c.cab + ' · PayMasterCode'; ownerHead(home); load(); let r; try { S = await api('settings'); r = await api('list') } catch (e) { if (e.message !== 'login') { root.innerHTML = `<section class="card center"><p>${say(e)}</p><button class="main" id="again">${c.retry}</button></section>`; $('#again').onclick = home } return }
-  const real = !!S.company.signed;
+  const real = !S.test, lock = !S.company.signed;
   const D = DC[lang], act = r.deals.filter(x => !isArc(x)), old = r.docs.map(d => `<li><button data-id="${d.id}"><span><b dir="auto">${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${c['st_' + d.status]}<small>${d.issues ? c.hasIssue : `${d.signed} / ${d.total}`}</small></span></button></li>`).join('');
-  root.innerHTML = `${real ? '' : `<p class="banner">${c.sampleWhy}${S.me.role === 'owner' && !S.pm ? ` <button class="inl" id="inv">${c.inviteT}</button>` : ''}</p>`}<button class="main big" id="new">${real ? D.newDeal : D.newSample}</button>${act.length ? `<ul class="docs">${act.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}<button class="ghost" id="arc">${D.arc}${act.length < r.deals.length ? ` · ${r.deals.length - act.length}` : ''}</button>`;
-  $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); openDeals(); $('#arc').onclick = e => run(e.target, archive);
+  root.innerHTML = `<section class="card tmode ${real ? '' : 'on'}"><label><b>${D.tm}</b><input type="checkbox" role="switch" id="tm" ${real ? '' : 'checked'} ${lock ? 'disabled' : ''}></label><p>${real ? D.tmOff : D.tmP}</p>${lock ? `<p>${D.tmL}</p>${S.me.role === 'owner' && !S.pm ? `<button class="inl" id="inv">${c.inviteT}</button>` : ''}` : ''}</section><button class="main big" id="new">${real ? D.newDeal : D.newSample}</button>${act.length ? `<ul class="docs">${act.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}<button class="ghost" id="arc">${D.arc}${act.length < r.deals.length ? ` · ${r.deals.length - act.length}` : ''}</button>`;
+  $('#tm').onchange = e => run(null, async () => { try { await api('setTest', { on: e.target.checked }) } finally { home() } }); $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); openDeals(); $('#arc').onclick = e => run(e.target, archive);
 }
 async function settings() {
   S = await api('settings'); const t = T[lang], pm = S.pm, co = S.company, owner = S.me.role === 'owner', q = co.details; ownerHead(settings); scrollTo(0, 0);
   root.innerHTML = `<button class="link back" id="bk">${c.back}</button><h1>${c.settings}</h1>${owner && !pm?.joined ? `<section class="card"><h2>${c.inviteT}</h2><p class="note">${pm ? pm.expired ? c.expired : c.invited : c.inviteP}</p><form id="iv" novalidate>${field('pe', c.pmMail, pm?.email || '', { type: 'email', attr: 'autocapitalize="off" autocomplete="off"' })}<label class="f"><span>${c.mailLang}</span>${langSel('pl', 'en', 1)}</label><button class="main">${pm ? c.againB : c.inviteB}</button></form></section>` : ''}
   <section class="card" id="cc"><h2>${c.companyT}</h2><p class="${co.signed ? 'ok' : 'note'}">${co.signed ? c.coSigned : q ? c.coNeed : c.coNone}</p>${q ? `<p dir="auto"><b>${esc(q.company)}</b><br>${esc(q.country)}, ${WORDS[lang].reg} ${esc(q.reg)}<br>${esc(q.name)}, ${esc(q.position)}</p>` : ''}${co.signature ? `<img class="sig" src="${esc(co.signature)}" alt="${t.sign}">` : ''}<button class="ghost" id="ec">${q ? c.edit : c.coAdd}</button></section>
   <section class="card"><h2>${c.meT}: ${owner ? c.r_owner : 'PayMaster'}</h2><form id="mf" novalidate>${field('me', c.email, S.me.email, { type: 'email', attr: 'autocapitalize="off"' })}<p class="note">${owner && pm?.joined ? c.copyP : c.notifyP}</p><button class="ghost">${c.save}</button></form>${owner && pm?.joined ? `<p class="note gap">${c.joined} <span dir="ltr">${esc(pm.email)}</span></p>` : ''}</section><button class="link" id="out">${c.logout}</button>`;
-  $('#bk').onclick = home; $('#out').onclick = () => run(null, async () => { try { await api('logout') } finally { keep(''); login() } });
+  $('#bk').onclick = home; $('#out').onclick = () => run(null, async () => { try { await api('logout') } finally { keep(''); inside(0); start() } });
   $('#mf').onsubmit = e => { e.preventDefault(); run($('#mf button'), async () => { await api('saveMe', { email: $('#me').value, lang }); toast(c.saved) }) };
   const iv = $('#iv'); if (iv) iv.onsubmit = e => { e.preventDefault(); run($('.main', iv), async () => { const r = await api('invitePm', { email: $('#pe').value, lang: $('#pl').value }); toast(r.mail === 'sent' ? c.invited : c.mailNo); keepToast = true; await settings() }) };
   $('#ec').onclick = () => {
@@ -195,5 +202,5 @@ export const payList = r => { const t = T[lang]; return ask(`<h2>${c.payout}</h2
 // Копия без имён агентов: в таком виде документ видят участники.
 const pub = v => v.kind === 'pay' ? { ...v, parties: v.parties.map(p => ({ ...p, mine: true })) } : ({ ...v, parties: v.parties.map(p => p.agent ? { ...p, details: null, signature: null } : p) });
 addEventListener('beforeunload', e => { if (dirty() || (tok && mine.name && view && !view.parties.find(p => p.mine)?.signed)) e.preventDefault() });
-function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (!session) return login(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
+function route() { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { tok = h.get('s'); party() } else if (h.get('setup')) setup(h.get('setup')); else { tok = ''; setLang(browserLang()); if (h.has('cab')) { history.replaceState(null, '', '/'); if (!session) return login() } else if (!session || !inside()) return start(); head('', () => { }); load(); enter().catch(e => { if (e.message !== 'login') home() }) } }
 addEventListener('hashchange', route); route();

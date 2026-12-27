@@ -20,7 +20,7 @@ export const LAWS = {
   ae: { name: L7('UAE (DIFC)', 'ОАЭ (DIFC)', 'EAU (DIFC)', 'EAU (DIFC)', 'VAE (DIFC)', '阿联酋 (DIFC)', 'الإمارات (DIFC)'), law: L7('the laws of the DIFC (Dubai, UAE)', 'право DIFC (Дубай, ОАЭ)', 'le droit du DIFC (Dubaï, EAU)', 'la legislación del DIFC (Dubái, EAU)', 'das Recht des DIFC (Dubai, VAE)', 'DIFC（阿联酋迪拜）法律', 'قانون مركز دبي المالي العالمي'), forum: L7('the DIFC Courts', 'суды DIFC', 'les tribunaux du DIFC', 'los tribunales del DIFC', 'die Gerichte des DIFC', 'DIFC法院', 'محاكم مركز دبي المالي العالمي') },
 };
 export const HEADING = L7('Non-Disclosure and Non-Circumvention Agreement', 'Соглашение о конфиденциальности и запрете обхода посредников', 'Accord de confidentialité et de non-contournement', 'Acuerdo de confidencialidad y no elusión', 'Vereinbarung über Vertraulichkeit und Umgehungsverbot', '保密与不规避协议', 'اتفاقية السرية وعدم الالتفاف');
-export const SAMPLE = L7('SAMPLE · NOT BINDING', 'ОБРАЗЕЦ · НЕ ИМЕЕТ СИЛЫ', 'SPÉCIMEN · SANS VALEUR JURIDIQUE', 'MUESTRA · SIN VALIDEZ', 'MUSTER · NICHT VERBINDLICH', '样本 · 无法律效力', 'نموذج · غير ملزم');
+export const SAMPLE = L7('TEST · NOT BINDING', 'ТЕСТ · НЕ ИМЕЕТ СИЛЫ', 'TEST · SANS VALEUR JURIDIQUE', 'PRUEBA · SIN VALIDEZ', 'TEST · NICHT VERBINDLICH', '测试 · 无法律效力', 'اختبار · غير ملزم');
 const W7 = (parties, operator, awaiting, signed, sheet, log, represented, hash, reg) => ({ parties, operator, awaiting, signed, sheet, log, represented, hash, reg });
 export const WORDS = {
   en: W7('Parties', 'Operator', 'pending', 'signed', 'Parties and signatures', 'Signing record', 'represented by', 'Text fingerprint', 'reg. no.'),
@@ -171,12 +171,13 @@ export function normalize(raw) {
   return { langs: ALL, title: pair(raw.title, 2, 300, 'tr'), essence: pair(raw.essence, 4, 3600, 'tr'), extra, years: y, prevail: 'en', lawKey: raw.lawKey, law: preset.law, forum: preset.forum, parties };
 }
 
+// raw.test: в тестовом режиме одна почта может стоять у нескольких участников.
 // Сделка: продавец, покупатель и до двух групп агентов у каждой стороны. Первый в группе - доверенный.
 export function normalizeDeal(raw) {
   const clean = (s, min, max, code, arg) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); if (s.length < min) bad(code, arg); if (s.length > max) bad('long', arg); return s };
   const pair = (o, min, max, code) => Object.fromEntries(ALL.map(l => [l, clean(o?.[l], min, max, code, l)]));
   const y = Number(raw.years); if (!Number.isInteger(y) || y < 1 || y > 15) bad('years'); if (!Object.hasOwn(LAWS, raw.lawKey)) bad('law');
-  const seen = new Set, mail = (p, who) => { const e = String(p?.email || '').trim().toLowerCase(); if (!EMAIL.test(e) || e.length > 200) bad('email', who); if (seen.has(e)) bad('twice', e); seen.add(e); return { email: e, lang: ALL.includes(p.lang) ? p.lang : 'en' } };
+  const seen = new Set, mail = (p, who) => { const e = String(p?.email || '').trim().toLowerCase(); if (!EMAIL.test(e) || e.length > 200) bad('email', who); if (seen.has(e) && !raw.test) bad('twice', e); seen.add(e); return { email: e, lang: ALL.includes(p.lang) ? p.lang : 'en' } };
   const parties = ['seller', 'buyer'].map(r => ({ role: r, agent: false, group: null, rep: false, required: true, label: MAINS[r], ...mail(raw[r], MAINS[r].en) }));
   const groups = GROUPS.filter(g => raw.groups?.[g]?.length); if (!groups.length) bad('groups'); for (const x of ['S', 'B']) if (groups.includes(x + 2) && !groups.includes(x + 1)) bad('groups');
   for (const g of groups) raw.groups[g].forEach((p, i) => parties.push({ role: 'agent', agent: true, group: g, rep: !i, required: !i, label: agentLabel(g, groups, !i), ...mail(p, agentLabel(g, groups, !i).en) }));

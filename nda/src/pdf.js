@@ -31,7 +31,7 @@ export async function makePdf(v, lang, load) {
     const e = bidi.getEmbeddingLevels(s, rtl ? 'rtl' : 'ltr'), order = bidi.getReorderedIndices(s, e), mir = bidi.getMirroredCharactersMap(s, e.levels), key = []; let prev = ''; for (const ch of s) { prev = fontOf(ch, bold, prev) || prev || 'r'; key.push(prev) }
     let i = 0; while (i < order.length) { const a = order[i], odd = e.levels[a] % 2, k = key[a]; let j = i + 1; while (j < order.length && key[order[j]] === k && e.levels[order[j]] % 2 === odd && Math.abs(order[j] - order[j - 1]) === 1) j++; const idx = order.slice(i, j); draw(k, odd && k.startsWith('ar') ? s.slice(Math.min(...idx), Math.max(...idx) + 1) : idx.map(q => mir.get(q) || s[q]).join('')); i = j }
   }
-  let page, y; const add = () => { page = pdf.addPage([W, H]); y = H - M; if (v.sample) page.drawText('SAMPLE', { x: 118, y: 250, size: 118, font: F.b.f, color: pale, rotate: degrees(48) }) };
+  let page, y; const add = () => { page = pdf.addPage([W, H]); y = H - M; if (v.sample) page.drawText('TEST', { x: 175, y: 300, size: 118, font: F.b.f, color: pale, rotate: degrees(48) }) };
   const X = i => M + i * (HALF + GAP), room = h => { if (y - h < M + 22) add() };
   const cell = (l, s, bold, z, lh, color = ink, w = CW) => wrap(s, bold, z, w).map(t => ({ t, bold, z, lh, color, rtl: RTL(l), w }));
   // Две колонки идут строка к строке и вместе переходят на следующую страницу.

@@ -97,11 +97,11 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
 
   const own = {
     async dealCreate(x, { ip, me }) {
-      const op = await opOf(), data = v(() => normalize({ ...x.data, v: 2 })); if (!op) data.sample = true;
+      const op = await opOf(), test = !op || (typeof x.test === 'boolean' ? x.test : me.test_mode), data = v(() => normalize({ ...x.data, v: 2, test })); if (test) data.sample = true;
       const no = number('nda', data.sample), people = data.parties, id = await sql.begin(async q => {
         const [deal] = await q`insert into deals(number,title,data) values(${no.replace('NDA-', 'D-')},${data.title[me.lang] || data.title.en},${q.json({ title: data.title, essence: data.essence, groups: data.groups, sample: !!data.sample, years: data.years, lawKey: data.lawKey })}) returning *`;
         const code = await freshCode(deal.id); for (const p of people) { p.code = p.agent ? code() : null; const [m] = await q`insert into members(deal_id,role,grp,rep,code,email,lang) values(${deal.id},${p.role},${p.group},${p.rep},${p.code},${p.email},${p.lang}) returning id`; p.member = m.id }
-        const pub = { ...data, parties: people.map(p => ({ label: p.label, agent: p.agent, code: p.code })) }, d = await make(q, deal, 'nda', pub, people, { operator: op, no }); await dlog(q, deal.id, d.id, null, 'created', ip, null, me.role); return d;
+        const pub = { ...data, parties: people.map(p => ({ label: p.label, agent: p.agent, code: p.code })) }, d = await make(q, deal, 'nda', pub, people, { operator: test ? null : op, no }); await dlog(q, deal.id, d.id, null, 'created', ip, null, me.role); return d;
       });
       const d = await getDoc(id.id); await mailAll(d); await notify('sent', d); return dealView(await getDeal(d.deal_id));
     },
@@ -117,7 +117,7 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
     async paySend(x, { ip, me }) {
       const deal = await getDeal(x.id); live(deal); const docs = await docsOf(deal.id), nda = docs.find(d => d.kind === 'nda'), com = comOpen(docs) || comNow(docs), g = x.group; need(com, 'com_first'); need(deal.data.groups.includes(g) && com.data.terms.groups[g]?.route === 'pm', 'not_found', 404);
       const fee = v(() => decimal(x.fee, 0, 50, 'fee', 4)), list = Array.isArray(x.list) ? x.list : []; need(list.length && list.length <= 30, 'v:groups:'); const M = await membersOf(deal.id), taken = new Set(M.map(m => m.email)); let sum = 0;
-      const rows = list.map(r => { const share = v(() => decimal(r.share, 0.0001, 100, 'share', 4)); sum += Math.round(share * 1e4); if (r.member) { const m = M.find(m => m.id === r.member && m.grp === g); need(m, 'not_found', 404); return { m, share } } const email = isMail(r.email); need(!taken.has(email), 'v:twice:'); taken.add(email); return { email, lang: isLang(r.lang), share } });
+      const rows = list.map(r => { const share = v(() => decimal(r.share, 0.0001, 100, 'share', 4)); sum += Math.round(share * 1e4); if (r.member) { const m = M.find(m => m.id === r.member && m.grp === g); need(m, 'not_found', 404); return { m, share } } const email = isMail(r.email); need(!taken.has(email) || deal.data.sample, 'v:twice:'); taken.add(email); return { email, lang: isLang(r.lang), share } });
       need(new Set(rows.filter(r => r.m).map(r => r.m.id)).size === rows.filter(r => r.m).length, 'v:twice:'); need(sum === 1e6, 'v:sum100:' + sum / 1e4);
       const made = await sql.begin(async q => {
         await q`select 1 from deals where id=${deal.id} for update`; const code = await freshCode(deal.id), out = [], dist = [];
