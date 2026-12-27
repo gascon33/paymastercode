@@ -47,7 +47,9 @@ export function makeApi({ sql, secret, mail, site }) {
     if (more.nda) { const n = more.nda, seen = !!me.signed_at; more.nda = { ...base(n), operator: await dec(n.operator_enc), parties: await Promise.all((await partiesOf(n.id)).map(async p => ({ label: p.label, agent: p.is_agent, code: p.code, signed: p.signed_at, details: seen && !p.is_agent ? await dec(p.details_enc) : null, signature: seen && !p.is_agent ? await dec(p.signature_enc) : null, evidence: seen ? p.evidence_hash : null }))) } }
     return { ...base(d), ...more, operator: await dec(d.operator_enc), parties, me: { pos: me.pos, signed: !!me.signed_at, payout: !!me.payout_at, issue: !!me.issue } };
   }
-  async function byToken(t) { need(typeof t === 'string' && t.length > 20 && t.length < 80, 'link', 404); const [p] = await sql`select * from parties where token_hash=${await sha(t)}`; need(p, 'link', 404); return [p, await getDoc(p.doc_id)] }
+  // Документы удалённой сделки не открываются, пока админ её не вернёт.
+  const kept = () => sql`not exists(select 1 from docs z join deals y on y.id=z.deal_id where z.id=parties.doc_id and y.trashed_at is not null)`;
+  async function byToken(t) { need(typeof t === 'string' && t.length > 20 && t.length < 80, 'link', 404); const [p] = await sql`select * from parties where token_hash=${await sha(t)} and ${kept()}`; need(p, 'link', 404); return [p, await getDoc(p.doc_id)] }
 
   async function ownerView(d) {
     const parties = await Promise.all((await partiesOf(d.id)).map(async p => ({ id: p.id, pos: p.pos, required: p.required, label: p.label, agent: p.is_agent, code: p.code, email: p.email, lang: p.lang, link: link(await dec(p.token_enc)), opened: p.opened_at, signed: p.signed_at, details: await dec(p.details_enc), signature: await dec(p.signature_enc), evidence: p.evidence_hash, ip: p.ip, passport: p.has_passport, passportAt: p.passport_at, payout: !!p.payout_enc, payoutAt: p.payout_at, mail: p.mail_status, issue: p.issue })));
@@ -145,7 +147,7 @@ export function makeApi({ sql, secret, mail, site }) {
       if (JSON.stringify(old) === JSON.stringify(d)) return { signed: !!c.signed_at };
       await sql`update company set details_enc=${await enc(d)},signature_enc=null,signed_at=null,updated_at=now()`; await log(sql, null, null, 'company_changed', ip, null, me.role); await notify('company_changed', null, { only: 'paymaster' }); return { signed: false };
     },
-    async list() { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list() } },
+    async list(_, { me }) { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list(me.role === 'owner') } },
     async create(x, { ip, me }) {
       const [c] = await sql`select * from company`, op = c.signed_at ? { ...await dec(c.details_enc), signature: await dec(c.signature_enc) } : null;
       let data; try { data = normalize(x.data) } catch (e) { throw new UserError(e.message.startsWith('v:') ? e.message : 'server') } if (!op) data.sample = true;
@@ -182,7 +184,7 @@ export function makeApi({ sql, secret, mail, site }) {
     async close(x, { ip, me }) { const d = await getDoc(x.id); need(!d.deal_id, 'closed'); const r = await sql`update docs set status='closed',closed_at=now() where id=${d.id} and status='signed' returning id`; need(r.length, 'closed'); await wipe(d, ip, 'deal_closed', me.role); return ownerView(await getDoc(d.id)) },
   };
   const wipe = async (d, ip, ev, role) => { await sql`update parties set passport_enc=null,passport_type=null,payout_enc=null where doc_id=${d.id}`; await log(sql, d.id, null, ev, ip, null, role) };
-  const one = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [p] = await sql`select * from parties where id=${id}`; need(p, 'not_found', 404); return p };
+  const one = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [p] = await sql`select * from parties where id=${id} and ${kept()}`; need(p, 'not_found', 404); return p };
 
   const run = async (x, ctx) => {
     if (Object.hasOwn(actions, x?.action)) { await rate('ip' + ctx.ip, 240, 300); return actions[x.action](x, ctx) }

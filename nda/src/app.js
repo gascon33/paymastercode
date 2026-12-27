@@ -2,7 +2,7 @@ import { LANGS, ALL, ROLES, LAWS, SAMPLE, WORDS, RTL, EMAIL, normalize, bodyText
 import { T, ERR, C } from './i18n.js';
 import { DC, DT, DE } from './deal-i18n.js';
 import { num } from './deal-text.js';
-import { wizard, dealPage, dealRow, dirty, curSel, fmt } from './deal.js';
+import { wizard, dealRow, dirty, curSel, fmt, isArc, archive, openDeals } from './deal.js';
 Object.assign(ERR, DE);
 export const root = document.getElementById('app'); const top = document.getElementById('top'), dlg = document.getElementById('dlg');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,9 +148,9 @@ export const ownerHead = again => { head(`<button class="tl" id="tp">${c.setting
 export async function home() {
   tok = ''; document.title = c.cab + ' · PayMasterCode'; ownerHead(home); load(); let r; try { S = await api('settings'); r = await api('list') } catch (e) { if (e.message !== 'login') { root.innerHTML = `<section class="card center"><p>${say(e)}</p><button class="main" id="again">${c.retry}</button></section>`; $('#again').onclick = home } return }
   const real = !!S.company.signed;
-  const D = DC[lang], old = r.docs.map(d => `<li><button data-id="${d.id}"><span><b dir="auto">${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${c['st_' + d.status]}<small>${d.issues ? c.hasIssue : `${d.signed} / ${d.total}`}</small></span></button></li>`).join('');
-  root.innerHTML = `${real ? '' : `<p class="banner">${c.sampleWhy}${S.me.role === 'owner' && !S.pm ? ` <button class="inl" id="inv">${c.inviteT}</button>` : ''}</p>`}<button class="main big" id="new">${real ? D.newDeal : D.newSample}</button>${r.deals.length ? `<ul class="docs">${r.deals.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}`;
-  $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); $$('[data-deal]').forEach(b => b.onclick = () => run(b, async () => { dealPage(await api('deal', { id: b.dataset.deal })); scrollTo(0, 0) }));
+  const D = DC[lang], act = r.deals.filter(x => !isArc(x)), old = r.docs.map(d => `<li><button data-id="${d.id}"><span><b dir="auto">${esc(d.title)}</b><small>${esc(d.number)} · ${when(d.created)}</small></span><span class="st ${d.status}">${c['st_' + d.status]}<small>${d.issues ? c.hasIssue : `${d.signed} / ${d.total}`}</small></span></button></li>`).join('');
+  root.innerHTML = `${real ? '' : `<p class="banner">${c.sampleWhy}${S.me.role === 'owner' && !S.pm ? ` <button class="inl" id="inv">${c.inviteT}</button>` : ''}</p>`}<button class="main big" id="new">${real ? D.newDeal : D.newSample}</button>${act.length ? `<ul class="docs">${act.map(dealRow).join('')}</ul>` : `<section class="card center"><p>${D.none}</p></section>`}${old ? `<h3>${D.old}</h3><ul class="docs">${old}</ul>` : ''}<button class="ghost" id="arc">${D.arc}${act.length < r.deals.length ? ` · ${r.deals.length - act.length}` : ''}</button>`;
+  $('#inv')?.addEventListener('click', () => run(null, settings)); $('#new').onclick = () => wizard(); $$('[data-id]').forEach(b => b.onclick = () => run(b, async () => ownerDoc(await api('doc', { id: b.dataset.id })))); openDeals(); $('#arc').onclick = e => run(e.target, archive);
 }
 async function settings() {
   S = await api('settings'); const t = T[lang], pm = S.pm, co = S.company, owner = S.me.role === 'owner', q = co.details; ownerHead(settings); scrollTo(0, 0);

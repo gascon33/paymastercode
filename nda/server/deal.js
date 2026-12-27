@@ -15,7 +15,7 @@ export function payoutOf(x) {
 }
 export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site }) {
   const uuid = id => need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404);
-  const getDeal = async id => { uuid(id); const [d] = await sql`select * from deals where id=${id}`; need(d, 'not_found', 404); return d };
+  const getDeal = async (id, trash) => { uuid(id); const [d] = await sql`select * from deals where id=${id}`; need(d && (trash || !d.trashed_at), 'not_found', 404); return d };
   const live = d => need(d.status === 'open', 'closed');
   const membersOf = id => sql`select * from members where deal_id=${id} order by created,role desc,grp,rep desc,id`;
   const docsOf = id => sql`select id,number,kind,status,data,member_id,due_at,pm_at,created,completed_at from docs where deal_id=${id} order by created,number`;
@@ -92,7 +92,7 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
     const out = docs.map(x => ({ id: x.id, number: x.number, kind: x.kind, status: x.status, member: x.member_id, due: x.due_at, accepted: x.pm_at, created: x.created, completed: x.completed_at, terms: x.kind === 'com' ? x.data.terms : undefined, share: x.data.share, fee: x.data.fee, group: x.data.group, parties: ps.filter(p => p.doc_id === x.id).map(p => ({ id: p.id, label: p.label, code: p.code, signed: p.signed_at, opened: p.opened_at, required: p.required, mail: p.mail_status, issue: !!p.issue })) }));
     const changes = ps.filter(p => p.change).map(p => ({ party: p.id, code: p.code, at: p.change_at, ok: p.change_ok }));
     const events = await sql`select l.event,l.at,l.note,l.actor,p.label,p.code,d.number from log l left join parties p on p.id=l.party_id left join docs d on d.id=l.doc_id where l.deal_id=${d.id} or d.deal_id=${d.id} order by l.id desc limit 200`;
-    return { id: d.id, number: d.number, data: d.data, sample: !!d.data.sample, status: d.status, created: d.created, next: d.next_at, operator: !!op, members, docs: out, dist: d.dist, payments: (await paymentsOf(d.id)).map(p => payOut(p, true)), lines: (await linesOf(d.id)).map(lineOut), changes, events, stop: await blockers(d.id) };
+    return { id: d.id, number: d.number, data: d.data, sample: !!d.data.sample, status: d.status, trashed: d.trashed_at, created: d.created, next: d.next_at, operator: !!op, members, docs: out, dist: d.dist, payments: (await paymentsOf(d.id)).map(p => payOut(p, true)), lines: (await linesOf(d.id)).map(lineOut), changes, events, stop: await blockers(d.id) };
   }
 
   const own = {
@@ -105,7 +105,7 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
       });
       const d = await getDoc(id.id); await mailAll(d); await notify('sent', d); return dealView(await getDeal(d.deal_id));
     },
-    async deal(x) { return dealView(await getDeal(x.id)) },
+    async deal(x, { me }) { return dealView(await getDeal(x.id, me.role === 'owner')) },
     // Шаг 2. Новая версия не отменяет подписанную, пока её не подпишут.
     async comSend(x, { ip, me }) {
       const deal = await getDeal(x.id); live(deal); const docs = await docsOf(deal.id), nda = docs.find(d => d.kind === 'nda'); need(nda?.status === 'signed', 'nda_first');
@@ -168,6 +168,24 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
       await sql.begin(async q => { await q`update deals set status=${x.how},closed_at=now(),next_at=null where id=${deal.id}`; await q`update docs set status=case when status='signed' and ${x.how}='closed' then 'closed' else 'cancelled' end,closed_at=now() where deal_id=${deal.id} and status in('open','signed')`; await q`update parties set passport_enc=null,passport_type=null,payout_enc=null,change_enc=null where doc_id in(select id from docs where deal_id=${deal.id})`; await dlog(q, deal.id, null, null, x.how === 'closed' ? 'deal_closed' : 'cancelled', ip, null, me.role) });
       return dealView(await getDeal(deal.id));
     },
+    // Удаление в два действия, только админ. Настоящую сделку сначала закрывают или отзывают, поэтому невыплаченных денег в ней нет.
+    async dealTrash(x, { ip, me }) {
+      need(me.role === 'owner', 'forbidden', 403); const deal = await getDeal(x.id); need(deal.data.sample || deal.status !== 'open', 'closed');
+      await sql`update deals set trashed_at=now() where id=${deal.id}`; await dlog(sql, deal.id, null, null, 'trashed', ip, null, me.role); return dealView(await getDeal(deal.id, true));
+    },
+    async dealRestore(x, { ip, me }) {
+      need(me.role === 'owner', 'forbidden', 403); const deal = await getDeal(x.id, true); need(deal.trashed_at, 'closed');
+      await sql`update deals set trashed_at=null where id=${deal.id}`; await dlog(sql, deal.id, null, null, 'restored', ip, null, me.role); return dealView(await getDeal(deal.id));
+    },
+    async dealPurge(x, { me }) {
+      need(me.role === 'owner', 'forbidden', 403); uuid(x.id);
+      await sql.begin(async q => {
+        const [deal] = await q`select id from deals where id=${x.id} and trashed_at is not null for update`; need(deal, 'closed'); const docs = q`select id from docs where deal_id=${deal.id}`;
+        await q`delete from log where deal_id=${deal.id} or doc_id in(${docs}) or party_id in(select id from parties where doc_id in(${docs}))`; await q`delete from payments where deal_id=${deal.id}`; await q`delete from parties where doc_id in(${docs})`;
+        await q`delete from docs where deal_id=${deal.id}`; await q`delete from members where deal_id=${deal.id}`; await q`delete from deals where id=${deal.id}`;
+      });
+      return { ok: true };
+    },
   };
   const part = {
     // Продавец и покупатель сообщают о платеже по Сделке.
@@ -187,15 +205,15 @@ export function deals({ sql, enc, dec, log, notify, send, getDoc, partiesOf, lin
   }
   // Раз в 15 минут: напоминания за 24 часа, закрытые ссылки, ежемесячные и просроченные платежи.
   async function tick() {
-    let n = 0;
-    for (const d of await sql`update docs set reminded_at=now() where deal_id is not null and status='open' and reminded_at is null and expired_at is null and created<now()-interval '24 hours' and (due_at is null or due_at<now()+interval '24 hours') and (due_at is null or due_at>now()) returning *`) { for (const p of await partiesOf(d.id)) if (!p.signed_at) { await send(p, d, 'remind'); n++ } if (d.kind !== 'nda' && !d.pm_at) await notify('accept', d, { only: d.data.sample ? undefined : 'paymaster' }) }
-    for (const d of await sql`update docs set expired_at=now() where deal_id is not null and status='open' and expired_at is null and due_at<now() returning *`) if (await sqlCount(d.id)) { await notify('expired', d); n++ }
-    for (const x of await sql`select * from deals where status='open' and next_at<now()`) { const com = comNow(await docsOf(x.id)); const r = await sql`update deals set next_at=${com ? step(x.next_at, com.data.terms.freq) : null} where id=${x.id} and next_at<now() returning id`; if (com && r.length) { const d = await getDoc(com.id); for (const p of await partiesOf(d.id)) await send(p, d, 'period'); await notify('period', d); n++ } }
-    const late = new Map; for (const l of await sql`select l.id,p.deal_id from lines l join payments p on p.id=l.payment_id join deals d on d.id=p.deal_id where d.status='open' and l.paid_at is null and l.late_at is null`) { const q = (await linesOf(l.deal_id)).find(z => z.id === l.id), o = lineOut(q); if (o.state === 'due' && o.due < new Date()) { await sql`update lines set late_at=now() where id=${l.id}`; late.set(l.deal_id, [...(late.get(l.deal_id) || []), `${o.code}: ${o.net.toFixed(2)} ${o.cur}`]) } }
+    let n = 0; const kept = () => sql`deal_id not in(select id from deals where trashed_at is not null)`;
+    for (const d of await sql`update docs set reminded_at=now() where deal_id is not null and status='open' and reminded_at is null and expired_at is null and created<now()-interval '24 hours' and (due_at is null or due_at<now()+interval '24 hours') and (due_at is null or due_at>now()) and ${kept()} returning *`) { for (const p of await partiesOf(d.id)) if (!p.signed_at) { await send(p, d, 'remind'); n++ } if (d.kind !== 'nda' && !d.pm_at) await notify('accept', d, { only: d.data.sample ? undefined : 'paymaster' }) }
+    for (const d of await sql`update docs set expired_at=now() where deal_id is not null and status='open' and expired_at is null and due_at<now() and ${kept()} returning *`) if (await sqlCount(d.id)) { await notify('expired', d); n++ }
+    for (const x of await sql`select * from deals where status='open' and trashed_at is null and next_at<now()`) { const com = comNow(await docsOf(x.id)); const r = await sql`update deals set next_at=${com ? step(x.next_at, com.data.terms.freq) : null} where id=${x.id} and next_at<now() returning id`; if (com && r.length) { const d = await getDoc(com.id); for (const p of await partiesOf(d.id)) await send(p, d, 'period'); await notify('period', d); n++ } }
+    const late = new Map; for (const l of await sql`select l.id,p.deal_id from lines l join payments p on p.id=l.payment_id join deals d on d.id=p.deal_id where d.status='open' and d.trashed_at is null and l.paid_at is null and l.late_at is null`) { const q = (await linesOf(l.deal_id)).find(z => z.id === l.id), o = lineOut(q); if (o.state === 'due' && o.due < new Date()) { await sql`update lines set late_at=now() where id=${l.id}`; late.set(l.deal_id, [...(late.get(l.deal_id) || []), `${o.code}: ${o.net.toFixed(2)} ${o.cur}`]) } }
     for (const [id, a] of late) { const c = comNow(await docsOf(id)); if (c) { await notify('late', await getDoc(c.id), { note: a.join(', ') }); n++ } }
     await sql`delete from rates where expires<now()`; return { sent: n };
   }
   const sqlCount = async id => (await sql`select count(*)::int n from parties where doc_id=${id} and signed_at is null and required`)[0].n;
-  const list = () => sql`select d.id,d.number,d.title,d.status,d.created,(select json_agg(json_build_object('kind',z.kind,'status',z.status,'pm',z.pm_at is not null,'due',z.due_at,'total',(select count(*) from parties p where p.doc_id=z.id and p.required),'signed',(select count(*) from parties p where p.doc_id=z.id and p.required and p.signed_at is not null),'issue',(select count(p.issue) from parties p where p.doc_id=z.id and z.status='open')) order by z.created) from docs z where z.deal_id=d.id and z.status<>'cancelled') docs,(select count(*)::int from payments p where p.deal_id=d.id) payments,(select count(*)::int from lines l join payments p on p.id=l.payment_id where p.deal_id=d.id and l.paid_at is null) unpaid from deals d order by d.created desc limit 300`;
+  const list = all => sql`select d.id,d.number,d.title,d.status,d.created,d.trashed_at trashed,(select json_agg(json_build_object('kind',z.kind,'status',z.status,'pm',z.pm_at is not null,'due',z.due_at,'total',(select count(*) from parties p where p.doc_id=z.id and p.required),'signed',(select count(*) from parties p where p.doc_id=z.id and p.required and p.signed_at is not null),'issue',(select count(p.issue) from parties p where p.doc_id=z.id and z.status='open')) order by z.created) from docs z where z.deal_id=d.id and z.status<>'cancelled') docs,(select count(*)::int from payments p where p.deal_id=d.id) payments,(select count(*)::int from lines l join payments p on p.id=l.payment_id where p.deal_id=d.id and l.paid_at is null) unpaid from deals d where ${all} or d.trashed_at is null order by d.created desc limit 300`;
   return { own, part, extra, finish, finished, hasPassport, known, tick, list, getDeal, dealView };
 }
