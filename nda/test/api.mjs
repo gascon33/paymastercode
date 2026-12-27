@@ -1,0 +1,11 @@
+// Функции Vercel целиком, наружу подменена только сеть.
+import assert from 'assert'; import translate from '../api/translate.mjs'; import draft from '../api/draft.mjs';
+let login = true, reply, asked = [];
+globalThis.fetch = async (u, o) => { const b = JSON.parse(o.body); if (String(u).includes('ai-gateway')) { asked.push(b); const t = reply(b); return t === null ? new Response('no', { status: 403 }) : Response.json({ choices: [{ message: { content: t } }] }) } if (!login) return new Response('{}', { status: 401 }); return Response.json(b.action === 'chatText' ? { title: {}, lines: [{ who: 'Seller', text: 'Дизель EN590, 300 тыс тонн в месяц' }, { who: 'Buyer', text: 'Согласны, FOB' }] } : { ok: true }) };
+const call = async (h, body, session = 's') => { const r = { s: 0, setHeader() { }, status(s) { this.s = s; return this }, json(o) { this.o = o } }; await h({ method: 'POST', headers: { 'x-session': session, 'x-vercel-oidc-token': 'k' }, body }, r); return r };
+const langs = b => [...b.messages[0].content.matchAll(/"(\w\w)":\[/g)].map(m => m[1]), echo = b => { const t = JSON.parse(b.messages[1].content); return JSON.stringify({ source: 'ru', ...Object.fromEntries(langs(b).map(l => [l, t.map(x => l + ' ' + x)])) }) };
+reply = echo; let r = await call(translate, { texts: ['Дизельное топливо', '300 тыс тонн'] }); assert.equal(r.s, 200, JSON.stringify(r.o)); assert.equal(Object.keys(r.o.texts).length, 7); assert(r.o.texts.en[1].includes('300 000')); assert.equal(r.o.source, 'ru');
+r = await call(translate, { texts: ['Привет [•••]'], chat: true }); assert.equal(r.s, 200); assert(asked.at(-1).messages[0].content.includes('[•••]'));
+let k = 0; reply = b => k++ < 3 ? null : echo(b); r = await call(translate, { texts: ['Тест'] }); assert.equal(r.s, 200); reply = () => null; r = await call(translate, { texts: ['Тест'] }); assert.equal(r.s, 502);
+reply = () => 'Поставка дизельного топлива EN590, 300 000 тонн в месяц, FOB.'; r = await call(draft, { chat: 'x', lang: 'ru' }); assert.equal(r.s, 200); assert(r.o.essence.includes('300 000')); reply = () => 'Поставка 500 000 тонн'; r = await call(draft, { chat: 'x', lang: 'ru' }); assert.equal(r.o.essence, '');
+login = false; assert.equal((await call(translate, { texts: ['Тест'] })).s, 401); assert.equal((await call(draft, { chat: 'x', lang: 'ru' })).s, 401); console.log('api ok');

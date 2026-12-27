@@ -1,5 +1,6 @@
 // Vercel Function: перевод через AI Gateway. Доступ к шлюзу по OIDC проекта, отдельного ключа нет.
 import { models, best, ask, nda, keyOf } from './_ai.mjs';
+import { sameNumbers, expand } from '../src/numbers.js';
 const N = { en: 'English', ru: 'Russian', fr: 'French', es: 'Spanish', de: 'German', zh: 'Simplified Chinese', ar: 'Modern Standard Arabic' };
 const GROUPS = [['en', 'ru', 'fr'], ['es', 'de'], ['zh', 'ar']];
 async function group(langs, texts, key, chat) {
