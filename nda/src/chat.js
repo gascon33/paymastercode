@@ -3,7 +3,7 @@ import { SAMPLE } from './text.js';
 import { MAINS } from './deal-text.js';
 import { CH } from './chat-i18n.js';
 import { DC } from './deal-i18n.js';
-import { root, $, $$, esc, of, f, c, lang, S, api, run, say, toast, stay, confirmBox, ask, ownerHead, head, home, dateOf, tokOf, session, store, chips, onChips } from './app.js';
+import { root, $, $$, esc, of, f, c, lang, S, api, run, say, toast, stay, confirmBox, ask, ownerHead, head, home, dateOf, tokOf, session, store, chips, onChips, field } from './app.js';
 import { dealPage, archive, ndaFrom } from './deal.js';
 const h = () => CH[lang], when = t => dateOf(t, true), name = w => !w ? '' : w.actor === 'owner' ? c.r_owner : of(w.label) + (w.code ? ` · ${w.code}` : '');
 let V = null, ref = null, timer = 0, draft = '', flip = new Set, beat = 0;
@@ -13,14 +13,22 @@ export const openChats = (list = []) => $$('[data-chat]').forEach(b => b.onclick
 
 // id - чат из кабинета; без него открывается участник по своей ссылке.
 export async function chatPage(id, ready, video) { stop(); endCall(); draft = ''; flip = new Set; ref = id ? { chat: id } : { c: tokOf() }; V = ready || await api('chatOpen', ref); draw(true); if (video && V.me.agreed && V.call) call() }
+// Параметры ссылки: сколько агентов с каждой стороны и срок. Продавец и покупатель всегда по одному.
+export const linkForm = (x, K = h()) => `<h3>${K.nS}</h3>${chips('lS', [0, 1, 2, 3, 4, 5].map(n => [n, n]), x.S)}<h3>${K.nB}</h3>${chips('lB', [0, 1, 2, 3, 4, 5].map(n => [n, n]), x.B)}<h3>${K.days}</h3>${chips('lD', [0, 1, 3, 7].map(n => [n, K['d' + n]]), x.days)}<p class="note" id="lsum">${f(K.sum, { n: 2 + x.S + x.B })}</p>`;
+export const onLink = (r, x) => { for (const [n, k] of [['lS', 'S'], ['lB', 'B'], ['lD', 'days']]) onChips(r, n, v => { x[k] = +v; $('#lsum', r).textContent = f(h().sum, { n: 2 + x.S + x.B }) }) };
+async function editLink() {
+  const x = { S: V.link?.S ?? 0, B: V.link?.B ?? 0, days: V.link?.until ? undefined : 0 }, p = ask(`<h2>${h().edit}</h2>${linkForm(x)}<div class="two"><button class="ghost" data-x="no">${c.cancel}</button><button class="main" data-x="ok">${h().save}</button></div>`); onLink(document.querySelector('dialog'), x); if (!await p) return;
+  run(null, async () => { grab(); V = await api('chatLink', { chat: V.id, ...x }); toast(h().saved); stay(); draw() });
+}
 // Общая ссылка: человек выбирает роль, принимает правила и получает своё место. Повторный вход с этого телефона ведёт туда же.
 export async function chatDoor(j, video) {
   stop(); V = null; const go = c => location.replace(`#c=${c}${video ? '&v=1' : ''}`), mine = store('pmc-j-' + j); if (mine) return go(mine);
-  const x = await api('chatDoor', { j }); let role = '';
+  const x = await api('chatDoor', { j }); let role = x.open ? 'guest' : '';
+  let nick = '';
   const show = () => {
     head('', show); document.title = x.number + ' · PayMasterCode'; const N = { seller: of(MAINS.seller), buyer: of(MAINS.buyer), S: h().aS, B: h().aB };
-    root.innerHTML = `${x.sample ? `<p class="banner">${of(SAMPLE)}</p>` : ''}<section class="intro"><small>${h().chat}</small><h1 dir="auto">${esc(of(x.title))}</h1></section><section class="card"><h2>${h().iam}</h2>${chips('role', x.free.map(k => [k, N[k]]), role)}</section><section class="card"><h2>${h().rules}</h2>${rules()}<button class="main" id="ok">${h().ok}</button></section>`;
-    onChips(root, 'role', v => role = v); $('#ok').onclick = e => run(e.target, async () => { if (!role) { scrollTo(0, 0); throw Error('chat_role') } try { const { c: t } = await api('chatJoin', { j, role, agree: true, lang }); store('pmc-j-' + j, t); go(t) } catch (e) { if (e.message === 'chat_taken') { x.free = (await api('chatDoor', { j })).free; role = ''; show(); scrollTo(0, 0) } throw e } });
+    root.innerHTML = `${x.sample ? `<p class="banner">${of(SAMPLE)}</p>` : ''}<section class="intro"><small>${h().chat}</small><h1 dir="auto">${esc(of(x.title))}</h1></section>${x.open ? `<section class="card">${field('nk', h().nick, nick, { max: 40 })}<p class="note">${h().nickP}</p><button class="main" id="ok">${h().enter}</button><ul class="rules sm">${['o3', 'r4', 'o5'].map(k => `<li>${h()[k]}</li>`).join('')}</ul></section>` : `<section class="card"><h2>${h().iam}</h2>${chips('role', x.free.map(k => [k, N[k]]), role)}</section><section class="card"><h2>${h().rules}</h2>${rules()}<button class="main" id="ok">${h().ok}</button></section>`}`;
+    if (x.open) $('#nk').oninput = e => nick = e.target.value; onChips(root, 'role', v => role = v); $('#ok').onclick = e => run(e.target, async () => { if (!role) { scrollTo(0, 0); throw Error('chat_role') } try { const { c: t } = await api('chatJoin', { j, role, name: nick, agree: true, lang }); store('pmc-j-' + j, t); go(t) } catch (e) { if (e.message === 'chat_taken') { x.free = (await api('chatDoor', { j })).free; role = ''; show(); scrollTo(0, 0) } throw e } });
   }; show();
 }
 const rules = () => `<ul class="rules">${['r1', 'r2', 'r3', 'r4', 'r5'].map(k => `<li>${h()[k]}</li>`).join('')}</ul>`;
@@ -28,7 +36,7 @@ const rules = () => `<ul class="rules">${['r1', 'r2', 'r3', 'r4', 'r5'].map(k =>
 async function send(url, text) {
   if (navigator.share) { try { await navigator.share({ text, url }) } catch { } return } try { await navigator.clipboard.writeText(url); toast(c.copied) } catch { ask(`<h2>${c.linkT}</h2><p class="brk" dir="ltr">${esc(url)}</p><button class="main" data-x="no">${c.closeB}</button>`) }
 }
-const invite = video => send(V.join + (video ? '&v=1' : ''), video ? h().shV : h().shT);
+const invite = video => send(V.join + (video ? '&v=1' : ''), V.open ? (video ? h().shOV : h().shO) : video ? h().shV : h().shT);
 const headOf = () => { const again = () => { grab(); draw() }; V.me.admin ? ownerHead(again) : head('', again) }, grab = () => { const e = $('#tx'); if (e) draft = e.value };
 function draw(first) {
   headOf(); document.title = V.number + ' · PayMasterCode'; const a = V.me.admin, banner = V.sample ? `<p class="banner">${of(SAMPLE)}</p>` : '', back = a ? `<button class="link back" id="bk">${V.deal ? DC[lang].toDeal : DC[lang].all}</button>` : '';
@@ -52,8 +60,9 @@ function side() {
   $$('[data-sh]').forEach(b => b.onclick = async () => { const s = V.seats.find(s => s.id === b.dataset.sh); await send(s.link, h().shT) });
   $$('[data-kick]').forEach(b => b.onclick = async () => { if (await confirmBox(h().kick + '?', h().kickP, h().kick)) run(b, async () => { grab(); V = await api('chatKick', { chat: V.id, seat: b.dataset.kick }); draw(); $('#ppl').open = true }) });
   $$('[data-rm]').forEach(b => b.onclick = () => run(b, async () => { const r = await api('chatRemind', { chat: V.id, seat: b.dataset.rm }); toast(r.mail === 'sent' ? c.reminded : c.mailFail) }));
-  const B = [a && V.join && !V.deal ? `<button class="main wide" id="sh">${h().share}</button>` : '', V.doc ? `<a class="${V.doc.signed ? 'ghost' : 'main'}" href="${esc(V.doc.link)}">${V.doc.signed ? h().signed : h().sign}</a>` : V.deal ? '' : a ? `<button class="ghost" id="nd">${h().mkNda}</button>` : `<button class="main" id="nd">${h().nda}</button>`, V.video ? `<button class="ghost" id="vc">${V.call ? h().join : h().call}</button>` : ''].filter(Boolean);
-  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts'; A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call)); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
+  const B = [a && V.join && !V.deal ? `<button class="main wide" id="sh">${h().share}</button>` : '', V.doc ? `<a class="${V.doc.signed ? 'ghost' : 'main'}" href="${esc(V.doc.link)}">${V.doc.signed ? h().signed : h().sign}</a>` : V.deal || V.open ? '' : a ? `<button class="ghost" id="nd">${h().mkNda}</button>` : `<button class="main" id="nd">${h().nda}</button>`, V.video ? `<button class="ghost${V.open ? ' wide' : ''}" id="vc">${V.call ? h().join : h().call}</button>` : ''].filter(Boolean);
+  if (V.link) { const k = V.link; B.push(`<p class="note wide lk">${f(h().inOf, { a: k.in, n: k.max })}${k.full ? ` · ${h().shut}` : k.old ? ` · ${h().stale}` : k.until ? ` · ${f(h().till, { d: when(k.until) })}` : ''} <button type="button" class="inl" id="le">${h().edit}</button></p>`) } else if (a && V.join && !V.deal && !V.open) B.push(`<p class="note wide lk"><button type="button" class="inl" id="le">${h().edit}</button></p>`);
+  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts';  A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call)); $('#le')?.addEventListener('click', editLink); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
 }
 function msgs() {
   const calls = V.msgs.filter(m => m.kind === 'call').at(-1)?.id, box = $('#msgs');
@@ -66,7 +75,7 @@ function msgs() {
 // Опрос раз в 4 секунды, только пока чат на экране.
 async function poll(down) {
   const b = beat, r = await api('chatPoll', { ...ref, rev: V.rev, lang }); if (!alive(b)) return; const near = innerHeight + scrollY > document.documentElement.scrollHeight - 160, last = V.msgs.at(-1)?.id || 0, old = JSON.stringify([V.call, V.deal, V.doc]);
-  if (r.seats) V.seats = r.seats; V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
+  if (r.seats) V.seats = r.seats; V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here', 'link']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
   for (const m of r.msgs) if (m.kind === 'text' && !m.mine) { const s = V.seats.find(s => s.code === m.who.code && of(s.label) === of(m.who.label)); if (s) s.joined = true } V.seats.forEach(s => { if (r.here.includes(s.pos)) s.joined = true });
   side(); if (r.msgs.length || old !== JSON.stringify([V.call, V.deal, V.doc])) msgs(); if (down || (near && (V.msgs.at(-1)?.id || 0) > last)) bottom();
 }
