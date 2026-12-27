@@ -1,6 +1,6 @@
 import http from 'http'; import fs from 'fs'; import path from 'path'; import postgres from 'postgres'; import { makeApi, UserError } from '../server/core.js'; import { render } from '../server/mail.js';
-const sql = postgres('postgres://nda@127.0.0.1:5499/nda', { onnotice() { } }); export const mails = [];
-const api = makeApi({ sql, secret: Buffer.alloc(32, 7).toString('base64'), site: 'http://localhost:8099', mail: async (type, m) => { render(type, m); mails.push([type, m.to, m.link, !!m.copy, m.langs.join()]); fs.writeFileSync('/tmp/mails.json', JSON.stringify(mails)); if (type === 'invite') fs.writeFileSync('/tmp/mail.html', render(type, m).html); return true } });
+const sql = postgres('postgres://nda@127.0.0.1:5499/nda', { onnotice() { }, connection: { search_path: 'nda' } }); export const mails = [];
+const api = makeApi({ sql, secret: Buffer.alloc(32, 7).toString('base64'), site: 'http://localhost:8099', mail: async (type, m) => { render(type, m); mails.push([type, m.to, m.link, !!m.copy, m.langs.join()]); fs.writeFileSync('/tmp/mails.json', JSON.stringify(mails)); if (['invite', 'com', 'pay'].includes(type)) fs.writeFileSync('/tmp/mail.html', render(type, m).html); return true } });
 const body = r => new Promise(ok => { let s = ''; r.on('data', c => s += c); r.on('end', () => ok(s)) });
 http.createServer(async (q, r) => {
   const u = q.url.split('?')[0]; const j = (s, o) => { r.writeHead(s, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)) };

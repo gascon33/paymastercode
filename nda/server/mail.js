@@ -1,3 +1,4 @@
+import { extend, DUE } from './mail2.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // [тема, текст, кнопка, примечание]. {r} - роль участника.
 const own = { en: 'This link is personal, please do not forward it.', ru: 'Ссылка личная, не пересылайте её.', fr: 'Ce lien est personnel, merci de ne pas le transférer.', es: 'Este enlace es personal, no lo reenvíe.', de: 'Dieser Link ist persönlich, bitte nicht weiterleiten.', zh: '此链接仅供您本人使用，请勿转发。', ar: 'هذا الرابط شخصي، يُرجى عدم إعادة توجيهه.' };
@@ -76,10 +77,11 @@ const M = {
     reset: ['كلمة مرور جديدة', 'استخدم الزر لتعيين كلمة مرور جديدة. إذا لم تطلب ذلك فتجاهل هذه الرسالة.', 'تعيين كلمة مرور', 'الرابط صالح لمدة ساعة واحدة.'],
   },
 };
+extend(M, { read, cab, own });
 const COPY = { en: 'Copy', ru: 'Копия', fr: 'Copie', es: 'Copia', de: 'Kopie', zh: '副本', ar: 'نسخة' };
 export function render(type, m) {
   const langs = m.langs.filter(l => M[l]), title = l => m.title ? m.title[l] || m.title.en || Object.values(m.title)[0] : '', role = l => m.role ? m.role[l] || m.role.en || Object.values(m.role)[0] : '';
-  const parts = l => { const [h, t, b, n = ''] = M[l][type]; return { h, t: t.replace('{r}', role(l)), b, n } };
+  const parts = l => { const [h, t, b, n = ''] = M[l][m.deal && M[l][type + '2'] ? type + '2' : type]; return { h: (m.test ? '[TEST] ' : '') + h, t: t.replace('{r}', role(l)) + (m.due ? ' ' + DUE[l].replace('{d}', new Date(m.due).toISOString().slice(0, 16).replace('T', ' ')) : ''), b, n } };
   const block = l => { const { h, t, b, n } = parts(l), dir = l === 'ar' ? 'rtl' : 'ltr', al = l === 'ar' ? 'right' : 'left'; return `<div dir="${dir}" lang="${l}" style="text-align:${al}"><h2 style="margin:0 0 10px;font-size:19px;color:#12181b">${esc(h)}</h2>${m.number ? `<p style="margin:0 0 6px"><b>${esc(title(l))}</b> · ${esc(m.number)}</p>` : ''}<p style="margin:0 0 16px">${esc(t)}${m.note ? `<br><br>«${esc(m.note)}»` : ''}</p><p style="margin:0 0 14px"><a href="${esc(m.link)}" style="display:inline-block;background:#0b7f76;color:#fff;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:600">${esc(b)}</a></p><p style="margin:0;font-size:13px;color:#5b676c">${esc(n)}</p></div>` };
   return {
     subject: (m.copy ? COPY[langs[0]] + ' · ' : '') + langs.map(l => parts(l).h).join(' / ') + (m.number ? ' · ' + m.number : ''),

@@ -1,0 +1,14 @@
+-- Сделка из четырёх шагов: NCNDA, комиссия, договоры агентов, выплаты.
+create table nda.deals(id uuid primary key default gen_random_uuid(), number text unique not null, title text not null, data jsonb not null, dist jsonb not null default '{}', status text not null default 'open' check(status in('open','cancelled','closed')), next_at timestamptz, created timestamptz not null default now(), closed_at timestamptz);
+create table nda.members(id uuid primary key default gen_random_uuid(), deal_id uuid not null references nda.deals(id), role text not null check(role in('seller','buyer','agent')), grp text check(grp in('S1','S2','B1','B2')), rep boolean not null default false, code text, email text not null, lang text not null default 'en', created timestamptz not null default now());
+create index on nda.members(deal_id);
+alter table nda.docs add column deal_id uuid references nda.deals(id), add column kind text not null default 'nda' check(kind in('nda','com','pay')), add column member_id uuid references nda.members(id), add column due_at timestamptz, add column reminded_at timestamptz, add column expired_at timestamptz, add column pm_at timestamptz;
+alter table nda.docs drop constraint docs_status_check, add constraint docs_status_check check(status in('open','signed','cancelled','closed','replaced'));
+create index on nda.docs(deal_id); create index on nda.docs(member_id);
+alter table nda.parties add column member_id uuid references nda.members(id), add column required boolean not null default true, add column change_enc text, add column change_at timestamptz, add column change_ok timestamptz;
+create index on nda.parties(member_id);
+alter table nda.log add column deal_id uuid references nda.deals(id); create index on nda.log(deal_id);
+create table nda.payments(id uuid primary key default gen_random_uuid(), deal_id uuid not null references nda.deals(id), n int not null, by_role text not null, seen_by text[] not null default '{}', paid_on date not null, amount numeric(20,2), cur text not null, com_id uuid not null references nda.docs(id), expected numeric(20,2) not null, received numeric(20,2), received_at timestamptz, created timestamptz not null default now(), unique(deal_id,n));
+create table nda.lines(id uuid primary key default gen_random_uuid(), payment_id uuid not null references nda.payments(id) on delete cascade, member_id uuid not null references nda.members(id), doc_id uuid not null references nda.docs(id), grp text not null, gross numeric(20,2) not null, fee numeric(20,2) not null, net numeric(20,2) not null, paid_at timestamptz, ref text, late_at timestamptz, unique(payment_id,member_id));
+create index on nda.lines(member_id); create index on nda.lines(doc_id); create index on nda.payments(com_id);
+alter table nda.deals enable row level security; alter table nda.members enable row level security; alter table nda.payments enable row level security; alter table nda.lines enable row level security;

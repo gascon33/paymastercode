@@ -1,4 +1,5 @@
 // Общий модуль сайта и сервера: роли, право и постоянный текст NDA на трёх языках.
+import { amend, HEADS, comClauses, payClauses, MAINS, agentLabel, GROUPS } from './deal-text.js';
 export const LANGS = { en: 'English', ru: 'Русский', fr: 'Français', es: 'Español', de: 'Deutsch', zh: '中文', ar: 'العربية' };
 export const ALL = Object.keys(LANGS);
 export const RTL = l => l === 'ar';
@@ -36,6 +37,7 @@ const years = (n, one, many) => n === 1 ? one : `${n} ${many}`;
 const yearsAr = n => n === 1 ? 'سنة واحدة' : n === 2 ? 'سنتين' : n <= 10 ? `${n} سنوات` : `${n} سنة`;
 
 export function clauses(d, l) {
+  if (d.kind === 'com' || d.kind === 'pay') return closing((d.kind === 'com' ? comClauses : payClauses)(d, l), d, l);
   const y = d.years, e = dot(d.essence[l]), law = d.law[l], forum = d.forum[l], x = (d.extra && d.extra[l] || '').trim();
   const T = {
     ru: [
@@ -130,14 +132,18 @@ export function clauses(d, l) {
       ['التوقيع واللغة', 'توقع هذه الاتفاقية إلكترونيا عبر رابط شخصي. ويقبل الأطراف هذا التوقيع وسجل التوقيع: الوقت وعنوان IP وبصمة النص. ويوقع PayMaster من خلال ممثله الذي وافق مسبقا على وضع توقيعه على كل اتفاقية ترسل من حساب PayMaster. حررت الاتفاقية باللغات الإنجليزية والروسية والفرنسية والإسبانية والألمانية والصينية والعربية. ويمكن لكل مشارك قراءتها بأي من هذه اللغات، ويسري توقيع واحد على جميع النسخ. وعند الاختلاف تعتمد النسخة الإنجليزية.'],
     ],
   }[l];
+  if (d.v === 2) amend(T, l);
   if (x) T.push([L7('Additional term', 'Дополнительное условие', 'Condition supplémentaire', 'Condición adicional', 'Zusätzliche Bedingung', '补充条款', 'شرط إضافي')[l], dot(x)]);
+  return closing(T, d, l);
+}
+function closing(T, d, l) {
   if (d.sample) T.push([SAMPLE[l], L7('This document was created to test the site. It has no legal force, whoever signs it.', 'Документ создан для проверки сайта. Юридической силы он не имеет, кто бы его ни подписал.', 'Ce document a été créé pour tester le site. Il n’a aucune valeur juridique, quel qu’en soit le signataire.', 'Este documento se ha creado para probar el sitio. No tiene validez jurídica, lo firme quien lo firme.', 'Dieses Dokument wurde zum Testen der Website erstellt. Es ist rechtlich nicht verbindlich, unabhängig davon, wer es unterzeichnet.', '本文件仅用于测试网站，无论由谁签署均不具有法律效力。', 'أنشئ هذا المستند لاختبار الموقع، وليس له أي أثر قانوني أيا كان الموقع عليه.')[l]]);
   return T;
 }
 // Единый текст на всех языках. От него считается контрольная сумма, из него же документ показывается на экране и в PDF.
 const SEP = '\n==========\n\n';
 export function bodyText(d, number) {
-  const part = l => [HEADING[l] + (d.sample ? ' · ' + SAMPLE[l] : ''), number, d.title[l], '', WORDS[l].parties + ':', ...d.parties.map((p, i) => `${i + 1}. ${p.label[l]}${p.code ? ' · ' + p.code : ''}`), `${d.parties.length + 1}. PayMaster · ${WORDS[l].operator}`, '', ...clauses(d, l).map(([h, t], i) => `${i + 1}. ${h}\n${t}\n`)].join('\n');
+  const part = l => [(HEADS[d.kind] || HEADING)[l] + (d.sample ? ' · ' + SAMPLE[l] : ''), number, d.title[l], '', WORDS[l].parties + ':', ...d.parties.map((p, i) => `${i + 1}. ${p.label[l]}${p.code ? ' · ' + p.code : ''}`), `${d.parties.length + 1}. PayMaster · ${WORDS[l].operator}`, '', ...clauses(d, l).map(([h, t], i) => `${i + 1}. ${h}\n${t}\n`)].join('\n');
   return d.langs.map(part).join(SEP);
 }
 export function readBody(body, langs) {
@@ -147,6 +153,7 @@ export const EMAIL = /^[^\s@<>",;:]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 // Ошибка для кабинета: код и, если нужно, номер участника или язык.
 const bad = (code, arg = '') => { throw Error('v:' + code + ':' + arg) };
 export function normalize(raw) {
+  if (raw?.v === 2) return normalizeDeal(raw);
   const clean = (s, min, max, code, arg) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); if (s.length < min) bad(code, arg); if (s.length > max) bad('long', arg); return s };
   const pair = (o, min, max, code) => Object.fromEntries(ALL.map(l => [l, clean(o?.[l], min, max, code, l)]));
   const y = Number(raw.years); if (!Number.isInteger(y) || y < 1 || y > 15) bad('years');
@@ -162,4 +169,17 @@ export function normalize(raw) {
   });
   const extra = ALL.some(l => (raw.extra?.[l] || '').trim()) ? pair(raw.extra, 2, 4000, 'tr') : null;
   return { langs: ALL, title: pair(raw.title, 2, 300, 'tr'), essence: pair(raw.essence, 4, 3600, 'tr'), extra, years: y, prevail: 'en', lawKey: raw.lawKey, law: preset.law, forum: preset.forum, parties };
+}
+
+// Сделка: продавец, покупатель и до двух групп агентов у каждой стороны. Первый в группе - доверенный.
+export function normalizeDeal(raw) {
+  const clean = (s, min, max, code, arg) => { s = String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC'); if (s.length < min) bad(code, arg); if (s.length > max) bad('long', arg); return s };
+  const pair = (o, min, max, code) => Object.fromEntries(ALL.map(l => [l, clean(o?.[l], min, max, code, l)]));
+  const y = Number(raw.years); if (!Number.isInteger(y) || y < 1 || y > 15) bad('years'); if (!Object.hasOwn(LAWS, raw.lawKey)) bad('law');
+  const seen = new Set, mail = (p, who) => { const e = String(p?.email || '').trim().toLowerCase(); if (!EMAIL.test(e) || e.length > 200) bad('email', who); if (seen.has(e)) bad('twice', e); seen.add(e); return { email: e, lang: ALL.includes(p.lang) ? p.lang : 'en' } };
+  const parties = ['seller', 'buyer'].map(r => ({ role: r, agent: false, group: null, rep: false, required: true, label: MAINS[r], ...mail(raw[r], MAINS[r].en) }));
+  const groups = GROUPS.filter(g => raw.groups?.[g]?.length); if (!groups.length) bad('groups'); for (const x of ['S', 'B']) if (groups.includes(x + 2) && !groups.includes(x + 1)) bad('groups');
+  for (const g of groups) raw.groups[g].forEach((p, i) => parties.push({ role: 'agent', agent: true, group: g, rep: !i, required: !i, label: agentLabel(g, groups, !i), ...mail(p, agentLabel(g, groups, !i).en) }));
+  if (parties.length > 40) bad('count'); const extra = ALL.some(l => (raw.extra?.[l] || '').trim()) ? pair(raw.extra, 2, 4000, 'tr') : null, w = LAWS[raw.lawKey];
+  return { v: 2, kind: 'nda', langs: ALL, title: pair(raw.title, 2, 300, 'tr'), essence: pair(raw.essence, 4, 3600, 'tr'), extra, years: y, prevail: 'en', lawKey: raw.lawKey, law: w.law, forum: w.forum, groups, parties };
 }
