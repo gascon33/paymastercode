@@ -26,7 +26,7 @@ with sync_playwright() as w:
     p.click('#new'); p.fill('#ti','Поставка дизельного топлива'); p.fill('#es','Поставка дизельного топлива EN590, 100 000 тонн ежемесячно, FOB'); shot(p,'w1'); p.click('#nx'); p.wait_for_selector('#em_seller')
     p.click('[data-chips=gS] [data-v="2"]'); p.click('[data-add=S1]')
     for k,m in dict(seller='s@t.io',buyer='b@t.io',S1_0='s10@t.io',S1_1='s11@t.io',S2_0='s20@t.io',B1_0='b10@t.io').items(): p.fill('#em_'+k,m)
-    p.select_option('#lg_seller','fr'); p.select_option('#lg_b'+'uyer','ar'); p.select_option('#lg_S1_0','ru'); shot(p,'w2'); p.click('#nx'); p.wait_for_selector('#t_title'); shot(p,'w3'); p.click('#nx'); p.wait_for_selector('.stp'); shot(p,'deal1')
+    p.select_option('#lg_seller','fr'); p.select_option('#lg_b'+'uyer','ar'); p.select_option('#lg_S1_0','ru'); shot(p,'w2'); p.click('#nx'); p.wait_for_selector('#t_title'); assert p.locator('#nm').is_visible(); print('nums:',p.inner_text('#nm')); [ (p.click(f'[data-chips=dl] [data-v={l}]'), p.fill('#t_title','Title'), p.fill('#t_essence','EN590, 100 000, FOB')) for l in ['en','ru','fr','es','de','zh','ar'] ]; assert p.locator('#nm').is_hidden() ; shot(p,'w3'); p.click('#nx'); p.wait_for_selector('.stp'); shot(p,'deal1')
     for i,(m,loc) in enumerate([('s@t.io','fr-FR'),('b@t.io','ar-AE'),('s10@t.io','ru-RU'),('s20@t.io','de-DE'),('b10@t.io','ru-RU')]):
         q=page(loc); q.goto(link(m,'invite')); q.wait_for_selector('#form'); person(q,'Person '+m[:3],i<4)
         if i in(1,2): shot(q,f'nda_{i}')
