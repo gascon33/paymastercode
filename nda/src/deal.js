@@ -41,7 +41,7 @@ export function wizard() {
     $$('[data-add]').forEach(b => b.onclick = () => redo(() => W.groups[b.dataset.add].push(person()))); $$('[data-del]').forEach(b => b.onclick = () => { const [g, i] = b.dataset.del.split('_'); redo(() => W.groups[g].splice(+i, 1)) });
     $('#bk').onclick = async () => { W.grab(); if (K) { if (dirty() && !await confirmBox(c.leaveT, c.leaveP, c.leave)) return; setW(null); return home() } W.step = 1; wizard() }; $('#nx').onclick = e => run(e.target, async () => {
       W.grab(); const seen = new Set; if (K && W.raw.title.trim().length < 3) fail('v:title', $('#ti')); if (!K && !Object.keys(W.groups).length) fail('v:groups:'); for (const [id, l, p] of people()) { const m = p.email.toLowerCase(); if (!EMAIL.test(m)) fail('v:mail:' + of(l), $('#em_' + id)); if (seen.has(m) && real) fail('v:twice:', $('#em_' + id)); seen.add(m) }
-      await W.pre; if (!await translate(main3())) { toast(c.trBad); return }
+      await W.pre; if (!await translate(main3())) { if (!K) { toast(c.trBad); return } W.tr.title = Object.fromEntries(ALL.map(l => [l, W.raw.title.trim()])) }
       if (K) { const v = await api('chatCreate', { title: W.tr.title, seller: W.seller, buyer: W.buyer, groups: W.groups, test: !real }); setW(null); toast(v.seats.every(s => s.mail === 'sent') ? K.made : K.madeNo); stay(); await chatPage(v.id, v); scrollTo(0, 0); return }
       W.step = 3; W.view = lang; wizard();
     }, c.translating);

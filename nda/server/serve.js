@@ -9,7 +9,7 @@ export function serve({ postgres, env, name, schema, key, main, sites, test = fa
     if (!r.ok) throw Error('mail ' + r.status); return (await r.json()).sent;
   }
   // Сообщения чата переводит та же функция сайта, что и тексты NDA. Работа в фоне не задерживает ответ.
-  const translate = async (texts, ticket) => { const r = await fetch(main + '/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': ticket }, body: JSON.stringify({ texts, chat: true }) }); if (!r.ok) throw Error('translate ' + r.status); return r.json() };
+  const translate = async (texts, ticket, langs) => { const r = await fetch(main + '/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': ticket }, body: JSON.stringify({ texts, langs, chat: true }) }); if (!r.ok) throw Error('translate ' + r.status); return r.json() };
   const later = p => { p = p.catch(e => console.error('later', e.message)); globalThis.EdgeRuntime?.waitUntil?.(p) }, video = daily(env('DAILY_API_KEY'));
   // Проверка видеосвязи по внутреннему ключу: пробная комната, пропуск, удаление.
   const probe = async () => { if (!video) return { video: 'off' }; const exp = new Date(Date.now() + 3e5); let url; try { url = await video.open('pmc-probe-' + Date.now(), exp); const t = await video.pass(url, 'Seller', false, exp); return { video: t ? 'ok' : 'no pass', host: new URL(url).host } } catch (e) { return { video: e.message } } finally { if (url) await video.close(url).catch(() => { }) } };

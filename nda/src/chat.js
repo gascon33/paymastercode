@@ -41,13 +41,13 @@ function msgs() {
   const calls = V.msgs.filter(m => m.kind === 'call').at(-1)?.id, box = $('#msgs');
   box.innerHTML = V.msgs.map(m => {
     if (m.kind !== 'text') return `<li class="sys"><p>${esc(m.kind === 'sent' ? h().mSent : f(m.kind === 'nda' ? h().mNda : h().mCall, { r: name(m.who) }))}</p><time>${when(m.at)}</time>${m.kind === 'nda' && V.me.admin && !V.deal ? `<button class="main" data-nda>${h().mkNda}</button>` : m.kind === 'call' && m.id === calls && V.call ? `<button class="main" data-join>${h().join}</button>` : m.kind === 'sent' && V.doc && !V.doc.signed ? `<a class="main" href="${esc(V.doc.link)}">${h().sign}</a>` : ''}</li>`;
-    const has = m.tr && m.tr.src !== lang && !m.mine, back = flip.has(m.id), text = has && !back ? m.tr[lang] : m.text;
+    const has = m.tr?.[lang] && m.tr.src !== lang && !m.mine, back = flip.has(m.id), text = has && !back ? m.tr[lang] : m.text;
     return `<li class="${m.mine ? 'mine' : ''}">${m.mine ? '' : `<b class="${m.who?.pm ? 'pm' : ''}">${esc(name(m.who))}</b>`}<p dir="auto">${esc(text)}</p><time>${when(m.at)}${m.wait && !m.mine ? ` · ${h().wait}` : ''}${has ? ` · <button type="button" data-flip="${m.id}">${back ? h().trn : h().orig}</button>` : ''}</time></li>`;
   }).join('') || `<li class="sys"><p>${h().none}</p></li>`;
 }
 // Опрос раз в 4 секунды, только пока чат на экране.
 async function poll(down) {
-  const b = beat, r = await api('chatPoll', { ...ref, rev: V.rev }); if (!alive(b)) return; const near = innerHeight + scrollY > document.documentElement.scrollHeight - 160, last = V.msgs.at(-1)?.id || 0, old = JSON.stringify([V.call, V.deal, V.doc]);
+  const b = beat, r = await api('chatPoll', { ...ref, rev: V.rev, lang }); if (!alive(b)) return; const near = innerHeight + scrollY > document.documentElement.scrollHeight - 160, last = V.msgs.at(-1)?.id || 0, old = JSON.stringify([V.call, V.deal, V.doc]);
   V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
   for (const m of r.msgs) if (m.kind === 'text' && !m.mine) { const s = V.seats.find(s => s.code === m.who.code && of(s.label) === of(m.who.label)); if (s) s.joined = true } V.seats.forEach(s => { if (r.here.includes(s.pos)) s.joined = true });
   side(); if (r.msgs.length || old !== JSON.stringify([V.call, V.deal, V.doc])) msgs(); if (down || (near && (V.msgs.at(-1)?.id || 0) > last)) bottom();

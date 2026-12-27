@@ -37,7 +37,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
   }
   const getDoc = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [d] = await sql`select * from docs where id=${id}`; need(d, 'not_found', 404); return d };
   const partiesOf = id => sql`select id,doc_id,member_id,required,pos,role,label,is_agent,code,email,lang,token_enc,opened_at,signed_at,details_enc,signature_enc,passport_type,passport_at,(passport_enc is not null) has_passport,evidence_hash,ip,payout_enc,payout_at,mail_status,mail_at,issue,issue_at from parties where doc_id=${id} order by pos`;
-  const H = chats({ sql, enc, dec, who, mail, site, video, later, translate: translate && (async texts => translate(texts, await ticket(Date.now() + 12e4))) });
+  const H = chats({ sql, enc, dec, who, mail, site, video, later, translate: translate && (async (texts, langs) => translate(texts, await ticket(Date.now() + 12e4), langs)) });
   const D = deals({ chat: H, sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site });
   const base = d => ({ kind: d.kind, deal: d.deal_id, id: d.id, number: d.number, data: d.kind === 'pay' ? { ...d.data, terms: undefined } : d.data, sample: !!d.data.sample, text: readBody(d.body, d.data.langs), hash: d.body_hash, status: d.status, created: d.created, completed: d.completed_at });
 
@@ -132,8 +132,9 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
     async check() { return { ok: true } },
     async settings(_, { me }) {
       const [pm] = await sql`select email,lang,joined_at,setup_expires from admins where role='paymaster'`, [c] = await sql`select * from company`;
-      return { me: { role: me.role, email: me.email, lang: me.lang }, test: me.test_mode || !c.signed_at, pm: pm ? { email: pm.email, joined: pm.joined_at, expired: !pm.joined_at && !(pm.setup_expires > new Date()) } : null, company: { details: await dec(c.details_enc), signature: await dec(c.signature_enc), signed: c.signed_at } };
+      return { me: { role: me.role, email: me.email, lang: me.lang }, test: me.test_mode || !c.signed_at, tr: c.chat_translate, pm: pm ? { email: pm.email, joined: pm.joined_at, expired: !pm.joined_at && !(pm.setup_expires > new Date()) } : null, company: { details: await dec(c.details_enc), signature: await dec(c.signature_enc), signed: c.signed_at } };
     },
+    async setTranslate(x, { me, ip }) { need(me.role === 'owner', 'forbidden', 403); await sql`update company set chat_translate=${x.on === true}`; await log(sql, null, null, x.on === true ? 'translate_on' : 'translate_off', ip, null, me.role); return { ok: true } },
     async setTest(x, { me, ip }) { await sql`update admins set test_mode=${x.on === true} where id=${me.id}`; await log(sql, null, null, x.on === true ? 'test_on' : 'test_off', ip, null, me.role); return { ok: true } },
     async saveMe(x, { me }) {
       const email = isMail(x.email), [z] = await sql`select 1 from admins where email=${email} and id<>${me.id}`; need(!z, 'email_used');
@@ -199,6 +200,6 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
   };
   run.tick = async () => { const r = await D.tick(); await H.tick(); return r };
   // Пробная фраза переводчику тем же путём, что и сообщения чата.
-  run.probe = async () => { try { return translate ? (await translate(['Предлагаем 300 тыс тонн дизеля в месяц'], await ticket(Date.now() + 12e4))).texts : 'off' } catch (e) { return e.message } };
+  run.probe = async () => { try { return translate ? (await translate(['Предлагаем 300 тыс тонн дизеля в месяц'], await ticket(Date.now() + 12e4), ['en', 'ru', 'fr'])).texts : 'off' } catch (e) { return e.message } };
   return run;
 }

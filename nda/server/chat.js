@@ -21,8 +21,8 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
     return { me: (await sql`select * from seats where chat_id=${chat.id} and role=${a.role}`)[0], chat };
   }
   // Номер правки растёт под блокировкой чата, поэтому ни одно сообщение не теряется между опросами.
-  async function put(chat, seat, kind, text, q0) {
-    const go = async q => { const [c] = await q`update chats set rev=rev+1,last_at=now() where id=${chat} returning rev`; const [m] = await q`insert into messages(chat_id,seat_id,kind,text_enc,no,rev) values(${chat},${seat},${kind},${text ? await enc(text) : null},${c.rev},${c.rev}) returning *`; if (seat) await q`update seats set seen_at=now(),seen_rev=${c.rev} where id=${seat}`; return m };
+  async function put(chat, seat, kind, text, q0, tr = null) {
+    const go = async q => { const [c] = await q`update chats set rev=rev+1,last_at=now() where id=${chat} returning rev`; const [m] = await q`insert into messages(chat_id,seat_id,kind,text_enc,tr_enc,no,rev) values(${chat},${seat},${kind},${text ? await enc(text) : null},${tr},${c.rev},${c.rev}) returning *`; if (seat) await q`update seats set seen_at=now(),seen_rev=${c.rev} where id=${seat}`; return m };
     return q0 ? go(q0) : sql.begin(go);
   }
   const linkOf = async s => admin(s) ? `${site}/#chat=${s.chat_id}` : `${site}/#c=${await dec(s.token_enc)}`;
@@ -37,9 +37,10 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
     for (const s of rows) await letter(chat, s, type, by);
   }
   async function trans(m, text) {
-    let tr = null; if (translate && /\p{L}/u.test(text)) { try { const r = await translate([text]); tr = { src: r.source, ...Object.fromEntries(ALL.map(l => [l, String(r.texts[l][0]).slice(0, 4000)])) } } catch (e) { console.error('chat translate', e.message) } }
+    // Только языки тех, кто в этом чате: так на сообщение уходит один запрос.
+    const langs = [...new Set((await seatsOf(m.chat_id)).map(s => s.lang))].filter(l => ALL.includes(l)); let tr = null; if (/\p{L}/u.test(text)) { try { const r = await translate([text], langs); tr = { src: r.source, ...Object.fromEntries(langs.map(l => [l, String(r.texts[l][0]).slice(0, 4000)])) } } catch (e) { console.error('chat translate', e.message) } }
     // Переводчик мог восстановить скрытое, поэтому фильтр проходит и перевод.
-    if (tr) for (const l of ALL) tr[l] = hide(tr[l]).text; const t = await enc(tr || { none: true });
+    if (tr) for (const l of langs) tr[l] = hide(tr[l]).text; const t = await enc(tr || { none: true });
     await sql.begin(async q => { const [c] = await q`update chats set rev=rev+1 where id=${m.chat_id} returning rev`; if (c) await q`update messages set tr_enc=${t},rev=${c.rev} where id=${m.id}` });
   }
   const msgOut = async (m, by, me, all) => { const tr = await dec(m.tr_enc); return { id: Number(m.id), kind: m.kind, at: m.at, mine: m.seat_id === me.id, who: by ? { label: labelOf(by, all), code: by.code, pm: admin(by), actor: admin(me) && admin(by) ? by.role : undefined } : null, text: await dec(m.text_enc), tr: tr && !tr.none ? tr : null, wait: m.kind === 'text' && !tr } };
@@ -64,12 +65,12 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
     async chatOpen(x, ctx) { const { me, chat } = await come(x, ctx); return view(chat, me) },
     async chatAgree(x, ctx) { const { me, chat } = await come(x, ctx); need(x.agree === true, 'agree'); await sql`update seats set agreed_at=coalesce(agreed_at,now()),ip=coalesce(ip,${ctx.ip}),lang=${isLang(x.lang, me.lang)} where id=${me.id}`; return view(chat, (await sql`select * from seats where id=${me.id}`)[0]) },
     async chatPoll(x, ctx) {
-      const { me, chat } = await seated(x, ctx), rev = Number(x.rev); need(Number.isSafeInteger(rev), 'not_found', 404); await sql`update seats set seen_at=now(),seen_rev=greatest(seen_rev,${chat.rev}) where id=${me.id}`;
+      const { me, chat } = await seated(x, ctx), rev = Number(x.rev); need(Number.isSafeInteger(rev), 'not_found', 404); await sql`update seats set seen_at=now(),seen_rev=greatest(seen_rev,${chat.rev}),lang=${isLang(x.lang, me.lang)} where id=${me.id}`;
       return { rev: Number(chat.rev), msgs: Number(chat.rev) > rev ? await news(chat, me, rev) : [], ...await state(chat, me) };
     },
     async chatSend(x, ctx) {
       const { me, chat } = await seated(x, ctx), raw = String(x.text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').normalize('NFC').trim(); need(raw, 'chat_empty'); need(raw.length <= 1500, 'too_long'); await calm(me, 30, 60, 'text');
-      const { text, hidden } = hide(raw), m = await put(chat.id, me.id, 'text', text); later((async () => { await ring(chat, me, 'chat_new'); await trans(m, text) })()); return { hidden };
+      const { text, hidden } = hide(raw), [co] = await sql`select chat_translate on_ from company`, on = !!translate && co.on_, m = await put(chat.id, me.id, 'text', text, null, on ? null : await enc({ none: true })); later(Promise.all([ring(chat, me, 'chat_new'), on && trans(m, text)])); return { hidden };
     },
     async chatNda(x, ctx) { const { me, chat } = await seated(x, ctx); need(!admin(me) && !chat.deal_id, 'closed'); await calm(me, 1, 600, 'nda'); await put(chat.id, me.id, 'nda'); later(ring(chat, me, 'chat_nda')); return { ok: true } },
     // Звонок: закрытая комната на 2 часа, вход только по пропуску, имя в звонке - роль и код.
