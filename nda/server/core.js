@@ -1,49 +1,18 @@
 // Сервер NDA. Не зависит от среды: получает sql, секрет шифрования, почтовик и адрес сайта.
-import { normalize, bodyText, readBody, ALL, EMAIL } from '../src/text.js';
-const te = new TextEncoder(), td = new TextDecoder();
-const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const b64 = b => { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s) };
-const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const sha = async s => hex(await crypto.subtle.digest('SHA-256', typeof s === 'string' ? te.encode(s) : s));
-const token = () => b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-export class UserError extends Error { constructor(code, status = 400) { super(code); this.status = status } }
-const need = (ok, m, s) => { if (!ok) throw new UserError(m, s) };
-
+import { normalize, bodyText, readBody } from '../src/text.js';
+import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature } from './util.js';
+export { UserError };
 export function makeApi({ sql, secret, mail, site }) {
-  let keyP;
-  const key = () => keyP ??= crypto.subtle.importKey('raw', unb64(secret), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const encB = async u => { const iv = crypto.getRandomValues(new Uint8Array(12)); const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(), u)); const o = new Uint8Array(12 + c.length); o.set(iv); o.set(c, 12); return o };
-  const decB = async u => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, await key(), u.slice(12)));
-  const enc = async o => b64(await encB(te.encode(JSON.stringify(o))));
-  const dec = async s => s ? JSON.parse(td.decode(await decB(unb64(s)))) : null;
+  const { encB, decB, enc, dec } = box(secret);
   const log = (q, doc, party, event, ip, note = null, actor = null) => q`insert into nda.log(doc_id,party_id,event,ip,note,actor) values(${doc},${party},${event},${ip},${note},${actor})`;
-  const isMail = v => { v = String(v || '').trim().toLowerCase(); need(EMAIL.test(v) && v.length < 200, 'email'); return v };
-  const isLang = (v, d = 'en') => ALL.includes(v) ? v : d;
-
   async function rate(k, n, sec) {
     const h = await sha(k);
     const [r] = await sql`insert into nda.rates as r(k,expires) values(${h},now()+${sec}*interval '1 second') on conflict(k) do update set n=case when r.expires<now() then 1 else r.n+1 end, expires=case when r.expires<now() then excluded.expires else r.expires end returning n`;
     need(r.n <= n, 'too_many', 429);
   }
-  async function pass(p, salt) {
-    const k = await crypto.subtle.importKey('raw', te.encode(p), 'PBKDF2', false, ['deriveBits']);
-    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(salt), iterations: 210000 }, k, 256));
-  }
-  const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 };
   async function newSession(admin, q = sql) { const t = token(); await q`delete from nda.sessions where expires<now()`; await q`insert into nda.sessions(token_hash,expires,admin_id) values(${await sha(t)},now()+interval '14 days',${admin})`; return { session: t } }
   async function who(auth) { need(auth, 'login', 401); const [a] = await sql`select a.* from nda.sessions s join nda.admins a on a.id=s.admin_id where s.token_hash=${await sha(auth)} and s.expires>now()`; need(a, 'login', 401); return a }
-  const newPass = async p => { need(typeof p === 'string' && p.length >= 10 && p.length <= 200, 'weak'); const salt = token(); return salt + '.' + await pass(p, salt) };
   async function bySetup(code) { const [a] = await sql`select * from nda.admins where setup_hash=${await sha(String(code || ''))} and setup_expires>now()`; need(a, 'setup', 404); return a }
-
-  const line = (v, max, req, code) => { v = String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim(); need(!req || v.length >= 2, code); need(v.length <= max, 'too_long'); return v };
-  function details(x) {
-    need(['person', 'company'].includes(x?.kind), 'kind');
-    const o = { kind: x.kind, name: line(x.name, 120, true, 'name'), country: line(x.country, 80, true, 'country'), address: line(x.address, 240, true, 'address') };
-    if (x.kind === 'company') { o.company = line(x.company, 160, true, 'company'); o.reg = line(x.reg, 80, true, 'reg'); o.position = line(x.position, 100, true, 'position') }
-    return o;
-  }
-  const companyOf = x => ({ kind: 'company', company: line(x?.company, 160, true, 'company'), country: line(x?.country, 80, true, 'country'), reg: line(x?.reg, 80, true, 'reg'), name: line(x?.name, 120, true, 'name'), position: line(x?.position, 100, true, 'position') });
-  const signature = s => { need(typeof s === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s) && s.length > 400 && s.length < 400000, 'signature'); return s };
 
   const link = t => `${site}/#s=${t}`;
   // Письма кабинета: PayMaster на его почту, админу - копия. Пока PayMaster не вошёл, всё идёт админу.
@@ -189,7 +158,7 @@ export function makeApi({ sql, secret, mail, site }) {
       return ownerView(await getDoc(id));
     },
     async doc(x) { return ownerView(await getDoc(x.id)) },
-    async remind(x, { ip, me }) { const p = await one(x.party), d = await getDoc(p.doc_id); need(['open', 'signed'].includes(d.status), 'closed'); const s = await send(p, d, d.status === 'signed' ? 'done' : 'remind'); return { mail: s, ...await ownerView(d) } },
+    async remind(x) { const p = await one(x.party), d = await getDoc(p.doc_id); need(['open', 'signed'].includes(d.status), 'closed'); const s = await send(p, d, d.status === 'signed' ? 'done' : 'remind'); return { mail: s, ...await ownerView(d) } },
     // Новая почта = новая ссылка: старая сразу перестаёт работать.
     async email(x, { ip, me }) {
       const p = await one(x.party), d = await getDoc(p.doc_id); need(d.status === 'open' && !p.signed_at, 'closed'); const email = isMail(x.email), t = token();
