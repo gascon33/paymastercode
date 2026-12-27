@@ -11,6 +11,8 @@ export function serve({ postgres, env, name, schema, key, main, sites, test = fa
   // Сообщения чата переводит та же функция сайта, что и тексты NDA. Работа в фоне не задерживает ответ.
   const translate = async (texts, ticket) => { const r = await fetch(main + '/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session': ticket }, body: JSON.stringify({ texts, chat: true }) }); if (!r.ok) throw Error('translate ' + r.status); return r.json() };
   const later = p => { p = p.catch(e => console.error('later', e.message)); globalThis.EdgeRuntime?.waitUntil?.(p) }, video = daily(env('DAILY_API_KEY'));
+  // Проверка видеосвязи по внутреннему ключу: пробная комната, пропуск, удаление.
+  const probe = async () => { if (!video) return { video: 'off' }; const exp = new Date(Date.now() + 3e5); let url; try { url = await video.open('pmc-probe-' + Date.now(), exp); const t = await video.pass(url, 'Seller', false, exp); return { video: t ? 'ok' : 'no pass', host: new URL(url).host } } catch (e) { return { video: e.message } } finally { if (url) await video.close(url).catch(() => { }) } };
   const apis = new Map; let inner = '';
   async function ready(site) {
     if (apis.has(site)) return apis.get(site);
@@ -21,7 +23,7 @@ export function serve({ postgres, env, name, schema, key, main, sites, test = fa
   return async r => {
     if (r.method !== 'POST') return out(405, { error: 'not_found' });
     try {
-      const o = r.headers.get('origin') || '', api = await ready(sites.includes(o) ? o : main), k = r.headers.get('x-tick'); if (k) return k === inner ? out(200, await (await ready(main)).tick()) : out(404, { error: 'not_found' });
+      const o = r.headers.get('origin') || '', api = await ready(sites.includes(o) ? o : main), k = r.headers.get('x-tick'); if (k) { if (k !== inner) return out(404, { error: 'not_found' }); return out(200, (await r.text()).includes('"probe"') ? await probe() : await (await ready(main)).tick()) }
       const t = await r.text(); if (t.length > 6_800_000) return out(413, { error: 'passport_size' });
       return out(200, await api(JSON.parse(t), { ip: (r.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown', ua: (r.headers.get('user-agent') || '').slice(0, 300), auth: r.headers.get('x-session') || '' }));
     } catch (e) { if (e instanceof UserError) return out(e.status, { error: e.message }); console.error(name, e.message); return out(500, { error: 'server' }) }
