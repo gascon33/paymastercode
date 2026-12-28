@@ -14,7 +14,17 @@ export const chatRow = x => `<li><button data-chat="${x.id}"><span><b dir="auto"
 export const openChats = (list = []) => $$('[data-chat]').forEach(b => b.onclick = () => run(b, async () => { const x = list.find(x => x.id === b.dataset.chat); if (x?.trashed) return trashChat(x); await chatPage(b.dataset.chat) }));
 
 // id - чат из кабинета; без него открывается участник по своей ссылке.
-export async function chatPage(id, ready, video) { stop(); endCall(); draft = ''; flip = new Set; ref = id ? { chat: id } : { c: tokOf() }; V = ready || await api('chatOpen', ref); draw(true); if (video && V.me.agreed && V.call) call() }
+export async function chatPage(id, ready, video) { stop(); endCall(); draft = ''; flip = new Set; ref = id ? { chat: id } : { c: tokOf() }; V = ready || await api('chatOpen', ref); draw(true); if (video && V.me.agreed) { if (V.call) call(); else lobby() } }
+// Пришли по ссылке раньше времени: ждём, вход появится сам при следующем опросе.
+let waiting = false; const dlgEl = document.querySelector('dialog');
+async function lobby() { waiting = true; const mail = V.me.canMail && !V.me.mail; if (await ask(`<div id="lobby"><h2>${h().lbT}</h2><p>${h().lbP}</p></div>${mail ? `<button class="main" data-x="mail">${h().mlB}</button>` : ''}<button class="ghost gapt" data-x="no">${h().lbC}</button>`)) myMail() }
+const arrive = () => { if (!waiting || !V?.call || (dlgEl.open && !$('#lobby', dlgEl))) return; waiting = false; if (dlgEl.open) dlgEl.close(); ping(); setTimeout(call) };
+// Звонок одной кнопкой: открытый чат без темы, сразу со ссылкой именно на звонок.
+const isCall = () => V.open && V.title.en === CH.en.call;
+export async function newCall(b) {
+  let ok = false; await run(b, async () => { const v = await api('chatCreate', { title: Object.fromEntries(Object.keys(CH).map(l => [l, CH[l].call])), mode: 'open' }); await chatPage(v.id, v); scrollTo(0, 0); ok = true }); if (!ok) return;
+  const p = ask(`<h2>${h().cR}</h2><p>${h().cRP}</p><button class="main" id="cs">${h().share}</button><div class="two gapt"><button class="ghost" data-x="no">${h().cLt}</button><button class="ghost" data-x="ok">${h().cGo}</button></div>`, d => $('#cs', d).onclick = () => invite(true)); if (navigator.share) invite(true); if (await p) call(null, true);
+}
 // Параметры ссылки: сколько агентов с каждой стороны и срок. Продавец и покупатель всегда по одному.
 export const linkForm = (x, K = h()) => `<h3>${K.nS}</h3>${chips('lS', [0, 1, 2, 3, 4, 5].map(n => [n, n]), x.S)}<h3>${K.nB}</h3>${chips('lB', [0, 1, 2, 3, 4, 5].map(n => [n, n]), x.B)}<h3>${K.days}</h3>${chips('lD', [0, 1, 3, 7].map(n => [n, K['d' + n]]), x.days)}<p class="note" id="lsum">${f(K.sum, { n: 2 + x.S + x.B })}</p>`;
 export const onLink = (r, x) => { for (const [n, k] of [['lS', 'S'], ['lB', 'B'], ['lD', 'days']]) onChips(r, n, v => { x[k] = +v; $('#lsum', r).textContent = f(h().sum, { n: 2 + x.S + x.B }) }) };
@@ -57,7 +67,7 @@ function draw(first) {
   $('#msgs').onclick = e => { const b = e.target.closest('[data-flip]'); if (b) { const k = +b.dataset.flip; flip.has(k) ? flip.delete(k) : flip.add(k); msgs() } else if (e.target.closest('[data-join]')) call(e.target); else if (e.target.closest('[data-shv]')) invite(true); else if (e.target.closest('[data-nda]')) makeNda(e.target) };
   side(); msgs(); if (first) bottom(); stop(); const b = beat; timer = setTimeout(() => loop(b), 3000);
 }
-export const leave = () => { stop(); endCall(); V = null; fresh = 0; badge('chat', 0) };
+export const leave = () => { stop(); endCall(); V = null; waiting = false; fresh = 0; badge('chat', 0) };
 const bottom = () => { const m = $('#msgs'); if (inner() && m) m.scrollTop = m.scrollHeight; else scrollTo(0, document.documentElement.scrollHeight) };
 function side() {
   const a = V.me.admin, here = new Set(V.here), open = $('#ppl').open; $('#num').textContent = V.seats.length; $('#cnt').textContent = V.here.length ? `${V.here.length} ${h().now}` : '';
@@ -68,7 +78,7 @@ function side() {
   const B = [a && V.join && !V.deal ? `<button class="main wide" id="sh">${h().share}</button>` : '', V.doc ? `<a class="${V.doc.signed ? 'ghost' : 'main'}" href="${esc(V.doc.link)}">${V.doc.signed ? h().signed : h().sign}</a>` : V.deal || V.open ? '' : a ? `<button class="ghost" id="nd">${h().mkNda}</button>` : `<button class="main" id="nd">${h().nda}</button>`, V.video ? `<button class="ghost${V.open ? ' wide' : ''}" id="vc">${V.call ? h().join : h().call}</button>` : ''].filter(Boolean);
   if (V.link) { const k = V.link; B.push(`<p class="note wide lk">${f(h().inOf, { a: k.in, n: k.max })}${k.full ? ` · ${h().shut}` : k.old ? ` · ${h().stale}` : k.until ? ` · ${f(h().till, { d: when(k.until) })}` : ''} <button type="button" class="inl" id="le">${h().edit}</button></p>`) } else if (a && V.join && !V.deal && !V.open) B.push(`<p class="note wide lk"><button type="button" class="inl" id="le">${h().edit}</button></p>`);
   if (V.me.canMail) B.push(`<p class="note wide lk">${V.me.mail ? `${f(h().mlOn, { m: `<span dir="ltr">${esc(V.me.mail)}</span>` })} <button type="button" class="inl" id="ml">${h().mlE}</button>` : `<button type="button" class="inl" id="ml">${h().mlB}</button>`}</p>`);
-  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts';  A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call)); $('#le')?.addEventListener('click', editLink); $('#ml')?.addEventListener('click', myMail); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
+  const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts';  A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call || isCall())); $('#le')?.addEventListener('click', editLink); $('#ml')?.addEventListener('click', myMail); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
 }
 // Почта для уведомлений: участник вводит её сам и сам отключает.
 async function myMail() {
@@ -89,7 +99,7 @@ async function poll(down) {
   if (r.seats) V.seats = r.seats; V.rev = r.rev; for (const k of ['call', 'deal', 'doc', 'here', 'link']) V[k] = r[k]; if (r.msgs.length) { const M = new Map(V.msgs.map(m => [m.id, m])); r.msgs.forEach(m => M.set(m.id, m)); V.msgs = [...M.values()].sort((a, b) => a.id - b.id) }
   for (const m of r.msgs) if (m.kind === 'text' && !m.mine) { const s = V.seats.find(s => s.code === m.who.code && of(s.label) === of(m.who.label)); if (s) s.joined = true } V.seats.forEach(s => { if (r.here.includes(s.pos)) s.joined = true });
   const come = r.msgs.filter(m => m.id > last && !m.mine && m.kind !== 'sent').length; if (come) { ping(); if (document.hidden) badge('chat', fresh += come); if (body.classList.contains('oncall') && !body.classList.contains('dock')) { unread += come; callUi() } }
-  side(); if (r.msgs.length || old !== JSON.stringify([V.call, V.deal, V.doc])) msgs(); if (down || (near && (V.msgs.at(-1)?.id || 0) > last)) bottom();
+  arrive(); side(); if (r.msgs.length || old !== JSON.stringify([V.call, V.deal, V.doc])) msgs(); if (down || (near && (V.msgs.at(-1)?.id || 0) > last)) bottom();
 }
 async function loop(b) { if (!alive(b)) return; try { await poll() } catch (e) { if (['link', 'not_found', 'login'].includes(e.message)) { leave(); if (e.message !== 'login') root.innerHTML = `<section class="card center"><h1>${say(e)}</h1></section>`; return } } if (alive(b)) timer = setTimeout(() => loop(b), document.hidden ? 9000 : 4000) }
 document.addEventListener('visibilitychange', () => { if (document.hidden || !V || !$('#msgs')) return; badge('chat', fresh = 0); clearTimeout(timer); loop(beat) });
@@ -106,8 +116,8 @@ const callOn = dock => { body.classList.add('oncall'); body.classList.toggle('do
 function callUi() { const b = $('#call .ct'); if (!b) return; const d = body.classList.contains('dock'); if (d) unread = 0; b.innerHTML = d ? h().full : `${h().chat}${unread ? ` <i class="cnt">${unread}</i>` : ''}`; const s = $('#call .sh'); if (s) s.textContent = h().share; $('#call .lv').textContent = h().leave }
 // Клавиатура телефона сжимает видимую часть экрана: полоса видео и чат подстраиваются под неё.
 const vv = window.visualViewport, fit = () => { const r = document.documentElement.style; r.setProperty('--vh', vv.height + 'px'); r.setProperty('--vt', vv.offsetTop + 'px') }; if (vv) { vv.addEventListener('resize', () => { fit(); if (body.classList.contains('dock') && !wide.matches && $('#msgs')) bottom() }); vv.addEventListener('scroll', fit); fit() }
-async function call(b) {
-  if ($('#call') || !await confirmBox(h().call, h().callP, V.call ? h().join : h().call)) return;
+async function call(b, sure) {
+  if ($('#call') || !sure && !await confirmBox(h().call, h().callP, V.call ? h().join : h().call)) return;
   run(b, async () => { const { url } = await api('chatCall', ref); endCall(); const d = document.createElement('div'); d.id = 'call'; d.innerHTML = `<header><span dir="auto">${esc(of(V.title))}</span><span class="cb">${V.me.admin && V.join && !V.deal ? `<button type="button" class="sh"></button>` : ''}<button type="button" class="ct"></button><button type="button" class="lv"></button></span></header>`; const i = document.createElement('iframe'); i.allow = 'camera; microphone; autoplay; fullscreen; display-capture'; i.title = h().call; i.src = url; d.append(i); document.body.append(d); $('.lv', d).onclick = endCall; $('.ct', d).onclick = () => { callOn(!body.classList.contains('dock')); if (body.classList.contains('dock')) bottom() }; $('.sh', d)?.addEventListener('click', () => invite(true)); callOn(wide.matches); await poll(true) });
 }
 addEventListener('hashchange', leave);

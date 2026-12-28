@@ -58,7 +58,7 @@ select{appearance:none;font:inherit;color:inherit;background:#111617 url("data:i
 /* Подпись с телефона, перетаскивание, звук */
 .pad .ext{position:absolute;inset:0;margin:auto;max-width:86%;max-height:78%;pointer-events:none}.pad.tall{height:min(46dvh,320px)}.qr{margin-bottom:14px}.qrc{background:#fff;border-radius:14px;padding:6px;width:min(260px,100%);margin:0 auto 16px}.qrc svg{display:block;width:100%;height:auto}.file.over{border-color:var(--teal);background:#20302f}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:12px;font-size:15px;color:var(--soft);cursor:pointer}.sw [role=switch]:checked{background:#3f9f94}.gapt{margin-top:14px}.zp{margin:12px 0 0}.zp>summary{text-align:center;color:var(--soft);text-decoration:underline;text-underline-offset:3px;font-weight:400;list-style:none}.zp>summary::-webkit-details-marker{display:none}
-.wo,#nav[hidden]{display:none}.wt{min-height:300px;opacity:.5}#call .ct{background:#dfe7e9;color:#10171a;display:flex;align-items:center;gap:8px}#call .ct .cnt{font-style:normal;height:22px;min-width:22px}
+.wo,#nav{display:none}.wt{min-height:300px;opacity:.5}#call .ct{background:#dfe7e9;color:#10171a;display:flex;align-items:center;gap:8px}#call .ct .cnt{font-style:normal;height:22px;min-width:22px}
 .oncall{overflow:hidden}
 /* Звонок и чат вместе: телефон и планшет стоя */
 @media(max-width:999.98px){

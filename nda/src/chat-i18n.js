@@ -1,6 +1,13 @@
 // Надписи чата. Порядок языков: en ru fr es de zh ar.
 const LS = ['en', 'ru', 'fr', 'es', 'de', 'zh', 'ar'], flip = o => Object.fromEntries(LS.map((l, i) => [l, Object.fromEntries(Object.entries(o).map(([k, a]) => [k, a[i]]))]));
 export const CH = flip({
+  cR: ["The call link is ready", "Ссылка на звонок готова", "Le lien d’appel est prêt", "El enlace de la llamada está listo", "Der Anruflink ist bereit", "通话链接已生成", "رابط المكالمة جاهز"],
+  cRP: ["Send it now or in advance. Until you start the call, guests will see that it has not begun yet.", "Отправьте её сейчас или заранее. Пока вы не начали звонок, гости увидят, что он ещё не начался.", "Envoyez-le maintenant ou à l’avance. Tant que vous n’avez pas démarré l’appel, les invités verront qu’il n’a pas commencé.", "Envíelo ahora o con antelación. Hasta que inicie la llamada, los invitados verán que aún no ha empezado.", "Senden Sie ihn jetzt oder im Voraus. Bis Sie den Anruf starten, sehen Gäste, dass er noch nicht begonnen hat.", "可现在或提前发送。在您开始通话前，来宾会看到通话尚未开始。", "أرسله الآن أو مسبقًا. سيرى الضيوف أن المكالمة لم تبدأ إلى أن تبدأها."],
+  cGo: ["Start the call", "Начать звонок", "Démarrer l’appel", "Iniciar la llamada", "Anruf starten", "开始通话", "ابدأ المكالمة"],
+  cLt: ["Later", "Позже", "Plus tard", "Más tarde", "Später", "稍后", "لاحقًا"],
+  lbT: ["The call has not started yet", "Звонок ещё не начался", "L’appel n’a pas encore commencé", "La llamada aún no ha empezado", "Der Anruf hat noch nicht begonnen", "通话尚未开始", "لم تبدأ المكالمة بعد"],
+  lbP: ["Keep this page open: the entrance will appear by itself. Or open the same link later.", "Не закрывайте страницу: вход появится сам. Или откройте эту же ссылку позже.", "Gardez cette page ouverte : l’entrée apparaîtra d’elle-même. Ou rouvrez le même lien plus tard.", "No cierre la página: la entrada aparecerá sola. O abra el mismo enlace más tarde.", "Lassen Sie die Seite offen: Der Eingang erscheint von selbst. Oder öffnen Sie denselben Link später.", "请保持页面打开，入口会自动出现。也可稍后再打开同一链接。", "أبقِ الصفحة مفتوحة وسيظهر الدخول تلقائيًا، أو افتح الرابط نفسه لاحقًا."],
+  lbC: ["Open the chat", "Открыть чат", "Ouvrir la discussion", "Abrir el chat", "Chat öffnen", "打开聊天", "افتح المحادثة"],
   mouseP: ["Sign with the mouse", "Распишитесь мышкой", "Signez avec la souris", "Firme con el ratón", "Mit der Maus unterschreiben", "请用鼠标签名", "وقّع بالفأرة"],
   full: ["Full screen", "На весь экран", "Plein écran", "Pantalla completa", "Vollbild", "全屏", "ملء الشاشة"],
   snd: ["Sound for new messages", "Звук новых сообщений", "Son des nouveaux messages", "Sonido de mensajes nuevos", "Ton bei neuen Nachrichten", "新消息提示音", "صوت الرسائل الجديدة"],
