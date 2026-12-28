@@ -25,7 +25,7 @@ with sync_playwright() as w:
     for l,loc in [('ru','ru-RU'),('ar','ar-AE'),('de','de-DE'),('zh','zh-CN')]:
         q=page(loc); q.goto(B); q.wait_for_selector('.start'); assert q.evaluate('document.documentElement.lang')==l; h=q.evaluate('[document.querySelector(".start").scrollHeight,innerHeight]'); assert h[0]<=h[1],h; shot(q,'land_'+l)
     q=page('ru-RU'); q.set_viewport_size(dict(width=320,height=568)); q.goto(B); q.wait_for_selector('.start'); print('se:',q.evaluate('[document.querySelector(".start").scrollHeight,innerHeight]')); shot(q,'land_se')
-    p=page('ru-RU'); p.goto(B); p.click('[data-v=fr]'); assert 'Se connecter' in p.inner_text('#go'); p.click('[data-v=ru]'); p.click('#go'); p.fill('#em','owner@test.io'); p.fill('#pw','test-pass-123'); p.click('.main'); p.wait_for_selector('#new'); p.wait_for_timeout(600); assert not p.locator('#nav').is_visible(); shot(p,'home0')
+    p=page('ru-RU'); p.goto(B); p.click('[data-v=fr]'); assert 'Se connecter' in p.inner_text('#go'); p.click('[data-v=ru]'); p.click('#go'); p.click('[data-v=admin]'); p.fill('#em','owner@test.io'); p.fill('#pw','test-pass-123'); p.click('.main'); p.wait_for_selector('#new'); p.wait_for_timeout(600); assert not p.locator('#nav').is_visible(); shot(p,'home0')
     p.click('#new'); p.fill('#ti','Поставка дизельного топлива'); p.fill('#es','Поставка дизельного топлива EN590, 100 000 тонн ежемесячно, FOB'); shot(p,'w1'); p.click('#nx'); p.wait_for_selector('#em_seller')
     p.click('[data-chips=gS] [data-v="2"]'); p.click('[data-add=S1]')
     for k,m in dict(seller='s@t.io',buyer='b@t.io',S1_0='s10@t.io',S1_1='s11@t.io',S2_0='s20@t.io',B1_0='b10@t.io').items(): p.fill('#em_'+k,m)

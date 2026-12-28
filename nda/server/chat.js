@@ -5,7 +5,7 @@ import { hide } from '../src/contacts.js';
 import { sha, token, need, isMail, isLang, UserError } from './util.js';
 const GUEST = { en: 'Participant', ru: 'Участник', fr: 'Participant', es: 'Participante', de: 'Teilnehmer', zh: '参与者', ar: 'مشارك' };
 const L = s => Object.fromEntries(ALL.map(l => [l, s])), PM = L('PayMaster'), AWAY = 90, ADMIN = ['owner', 'paymaster'];
-export function chats({ sql, enc, dec, who, mail, site, translate, video, later }) {
+export function chats({ sql, enc, dec, who, mail, site, translate, video, later, push }) {
   const uuid = id => need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404), admin = s => ADMIN.includes(s.role);
   const open = () => sql`c.trashed_at is null and not exists(select 1 from deals d where d.id=c.deal_id and d.trashed_at is not null)`;
   const seatsOf = async id => Promise.all((await sql`select * from seats where chat_id=${id} order by pos`).map(async s => s.name_enc ? { ...s, name: await dec(s.name_enc) } : s));
@@ -36,6 +36,8 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later 
   async function ring(chat, by, type) {
     const urgent = type !== 'chat_new', rows = await sql`update seats set mailed_at=now() where chat_id=${chat.id} and id<>${by.id} and gone_at is null and (${type !== 'chat_nda'} or role in('owner','paymaster')) and (seen_at is null or seen_at<now()-${urgent ? 30 : AWAY}*interval '1 second') and (${urgent} or mailed_at is null or mailed_at<seen_at) returning *`;
     for (const s of rows) await letter(chat, s, type, by);
+    // Пуш приходит сразу на каждое сообщение, если человек не смотрит в чат прямо сейчас.
+    if (!urgent) { const all = await seatsOf(chat.id); for (const s of all.filter(s => s.id !== by.id && !s.gone_at && !(s.seen_at && Date.now() - new Date(s.seen_at) < 12e3))) { const to = admin(s) ? (await sql`select email from admins where role=${s.role} and joined_at is not null`)[0]?.email : s.email; if (to) await push(type, { to, link: await linkOf(s), test: chat.sample, number: chat.number, role: labelOf(by, all) }) } }
   }
   async function trans(m, text) {
     // Только языки тех, кто в этом чате: так на сообщение уходит один запрос.

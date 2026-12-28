@@ -34,3 +34,8 @@ export function details(x) {
   }
 export const companyOf = x => ({ kind: 'company', company: line(x?.company, 160, true, 'company'), country: line(x?.country, 80, true, 'country'), reg: line(x?.reg, 80, true, 'reg'), name: line(x?.name, 120, true, 'name'), position: line(x?.position, 100, true, 'position') });
 export const signature = s => { need(typeof s === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s) && s.length > 400 && s.length < 400000, 'signature'); return s };
+// Паспорт: фото или PDF. Тип сверяется с первыми байтами файла, а не с тем, что написал браузер.
+export function passFile(s) {
+  const m = /^data:(image\/jpeg|image\/png|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(s || ''); need(m, 'passport'); const file = unb64(m[2]); need(file.length > 2000 && file.length < 4.5e6, 'passport_size');
+  need(hex(file.slice(0, 4)).startsWith({ 'image/jpeg': 'ffd8ff', 'image/png': '89504e47', 'application/pdf': '25504446' }[m[1]]), 'passport'); return { file, type: m[1] };
+}

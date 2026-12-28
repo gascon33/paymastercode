@@ -1,10 +1,13 @@
 // Сервер NDA. Не зависит от среды: получает sql, секрет шифрования, почтовик и адрес сайта.
 import { normalize, bodyText, readBody } from '../src/text.js';
-import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature } from './util.js';
+import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature, passFile } from './util.js';
 import { deals, payoutOf } from './deal.js';
 import { chats } from './chat.js';
+import { clients, maskPay } from './clients.js';
 export { UserError };
-export function makeApi({ sql, secret, mail, site, translate, video, later = p => void p.catch(e => console.error('later', e.message)) }) {
+export function makeApi({ sql, secret, mail: post, site, translate, video, webauthn, pushFetch, later = p => void p.catch(e => console.error('later', e.message)) }) {
+  // Каждое письмо о событии повторяется пушем тем, кто включил уведомления. Коды входа и пароли пушем не уходят.
+  const mail = (type, m) => { if (!['client_code', 'client_invite', 'reset', 'pm_invite', 'chat_new'].includes(type)) later(C.pushTo(type, m)); return post(type, m) };
   const { encB, decB, enc, dec } = box(secret);
   const log = (q, doc, party, event, ip, note = null, actor = null) => q`insert into log(doc_id,party_id,event,ip,note,actor) values(${doc},${party},${event},${ip},${note},${actor})`;
   async function rate(k, n, sec) {
@@ -36,27 +39,32 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
     return status;
   }
   const getDoc = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [d] = await sql`select * from docs where id=${id}`; need(d, 'not_found', 404); return d };
-  const partiesOf = id => sql`select id,doc_id,member_id,required,pos,role,label,is_agent,code,email,lang,token_enc,opened_at,signed_at,details_enc,signature_enc,passport_type,passport_at,(passport_enc is not null) has_passport,evidence_hash,ip,payout_enc,payout_at,mail_status,mail_at,issue,issue_at from parties where doc_id=${id} order by pos`;
-  const H = chats({ sql, enc, dec, who, mail, site, video, later, translate: translate && (async (texts, langs) => translate(texts, await ticket(Date.now() + 12e4), langs)) });
+  const partiesOf = id => sql`select id,doc_id,member_id,required,pos,role,label,is_agent,code,email,lang,token_enc,opened_at,signed_at,details_enc,signature_enc,passport_type,passport_at,(passport_enc is not null or passport_client is not null) has_passport,passport_hash,evidence_hash,ip,payout_enc,payout_at,mail_status,mail_at,issue,issue_at from parties where doc_id=${id} order by pos`;
+  const C = clients({ sql, enc, dec, encB, decB, who, rate, mail, site, later, link, webauthn, pushFetch, newSession });
+  const H = chats({ push: (type, m) => C.pushTo(type, m), sql, enc, dec, who, mail, site, video, later, translate: translate && (async (texts, langs) => translate(texts, await ticket(Date.now() + 12e4), langs)) });
   const D = deals({ chat: H, sql, enc, dec, log, notify, send, getDoc, partiesOf, link, mail, site });
   const base = d => ({ kind: d.kind, deal: d.deal_id, id: d.id, number: d.number, data: d.kind === 'pay' ? { ...d.data, terms: undefined } : d.data, sample: !!d.data.sample, text: readBody(d.body, d.data.langs), hash: d.body_hash, status: d.status, created: d.created, completed: d.completed_at });
 
   // Что видит участник: до последней подписи чужие данные не отдаются вообще, агенты закрыты всегда.
-  async function partyView(me, d) {
+  async function prefill(p, cs) {
+    if (p.signed_at) return; const c = await C.byMail(p.email); if (!c) return; if ((await C.bySession(cs))?.id !== c.id) return { in: false, id: c.id };
+    return { in: true, details: await dec(c.details_enc), passport: c.passport_at, payout: maskPay(await dec(c.payout_enc)), wait: !!c.payout_new_enc };
+  }
+  async function partyView(me, d, cs) {
     const done = ['signed', 'closed', 'replaced'].includes(d.status), all = await partiesOf(d.id), more = await D.extra(me, d);
     const parties = await Promise.all(all.map(async p => {
       const mine = p.id === me.id, open = mine || (done && !p.is_agent), seen = open ? await dec(p.details_enc) : null;
       return { pos: p.pos, label: p.label, agent: p.is_agent, code: p.code, signed: p.signed_at, mine, details: seen || (d.kind === 'com' ? await D.known(p.member_id) : null), signature: open ? await dec(p.signature_enc) : null, evidence: done || mine ? p.evidence_hash : null, ip: mine ? p.ip : null };
     }));
     if (more.nda) { const n = more.nda, seen = !!me.signed_at; more.nda = { ...base(n), operator: await dec(n.operator_enc), parties: await Promise.all((await partiesOf(n.id)).map(async p => ({ label: p.label, agent: p.is_agent, code: p.code, signed: p.signed_at, details: seen && !p.is_agent ? await dec(p.details_enc) : null, signature: seen && !p.is_agent ? await dec(p.signature_enc) : null, evidence: seen ? p.evidence_hash : null }))) } }
-    return { ...base(d), ...more, operator: await dec(d.operator_enc), parties, me: { pos: me.pos, signed: !!me.signed_at, payout: !!me.payout_at, issue: !!me.issue } };
+    return { ...base(d), ...more, client: await prefill(me, cs), operator: await dec(d.operator_enc), parties, me: { pos: me.pos, signed: !!me.signed_at, payout: !!me.payout_at, issue: !!me.issue } };
   }
   // Документы удалённой сделки не открываются, пока админ её не вернёт.
   const kept = () => sql`not exists(select 1 from docs z join deals y on y.id=z.deal_id where z.id=parties.doc_id and y.trashed_at is not null)`;
   async function byToken(t) { need(typeof t === 'string' && t.length > 20 && t.length < 80, 'link', 404); const [p] = await sql`select * from parties where token_hash=${await sha(t)} and ${kept()}`; need(p, 'link', 404); return [p, await getDoc(p.doc_id)] }
 
   async function ownerView(d) {
-    const parties = await Promise.all((await partiesOf(d.id)).map(async p => ({ id: p.id, pos: p.pos, required: p.required, label: p.label, agent: p.is_agent, code: p.code, email: p.email, lang: p.lang, link: link(await dec(p.token_enc)), opened: p.opened_at, signed: p.signed_at, details: await dec(p.details_enc), signature: await dec(p.signature_enc), evidence: p.evidence_hash, ip: p.ip, passport: p.has_passport, passportAt: p.passport_at, payout: !!p.payout_enc, payoutAt: p.payout_at, mail: p.mail_status, issue: p.issue })));
+    const parties = await Promise.all((await partiesOf(d.id)).map(async p => ({ id: p.id, pos: p.pos, required: p.required, label: p.label, agent: p.is_agent, code: p.code, email: p.email, lang: p.lang, link: link(await dec(p.token_enc)), opened: p.opened_at, signed: p.signed_at, details: await dec(p.details_enc), signature: await dec(p.signature_enc), evidence: p.evidence_hash, ip: p.ip, passport: p.has_passport, passportHash: p.passport_hash, passportAt: p.passport_at, payout: !!p.payout_enc, payoutAt: p.payout_at, mail: p.mail_status, issue: p.issue })));
     const events = await sql`select l.event,l.at,l.ip,l.note,l.actor,p.pos from log l left join parties p on p.id=l.party_id where l.doc_id=${d.id} order by l.id desc limit 200`;
     return { ...base(d), due: d.due_at, accepted: d.pm_at, operator: await dec(d.operator_enc), parties, events };
   }
@@ -88,21 +96,23 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
       return { ok: true };
     },
     // ---- участник
-    async open({ t }, { ip }) {
+    async open({ t, cs }, { ip }) {
       const [p, d] = await byToken(t);
       if (!p.opened_at) { await sql`update parties set opened_at=now() where id=${p.id}`; await log(sql, d.id, p.id, 'opened', ip) }
-      return partyView(p, d);
+      return partyView(p, d, cs);
     },
     async sign(x, { ip, ua }) {
       const [p, d] = await byToken(x.t); need(!p.signed_at, 'already'); const late = !p.required && d.status === 'signed'; need(d.status === 'open' || late, 'closed'); need(!(d.due_at && p.required && new Date(d.due_at) < new Date()), 'expired'); need(x.agree === true && x.hash === d.body_hash, 'agree');
       const det = details(x.details), sig = signature(x.signature);
-      const m = /^data:(image\/jpeg|image\/png|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(x.passport || ''); need(m || (!x.passport && (d.data.sample || await D.hasPassport(p.member_id))), 'passport'); const pay = d.kind === 'pay' && !p.payout_enc ? payoutOf(x.payout) : null, pE = pay && await enc(pay); let file = null; if (m) { file = unb64(m[2]); need(file.length > 2000 && file.length < 4.5e6, 'passport_size');
-      const head = hex(file.slice(0, 4)); need({ 'image/jpeg': 'ffd8ff', 'image/png': '89504e47', 'application/pdf': '25504446' }[m[1]] && head.startsWith({ 'image/jpeg': 'ffd8ff', 'image/png': '89504e47', 'application/pdf': '25504446' }[m[1]]), 'passport') }
-      const at = new Date(), ev = await sha([d.body_hash, JSON.stringify(det), await sha(sig), file ? await sha(file) : '-', ...(pay ? [JSON.stringify(pay)] : []), at.toISOString()].join('|'));
+      // Постоянный клиент: паспорт и подтверждённые реквизиты берутся из его кабинета, но только если он сам в него вошёл.
+      const cl = await C.byMail(p.email), cin = !!cl && (await C.bySession(x.cs))?.id === cl.id, cp = !x.passport && cin && cl.passport_hash ? cl : null; need(x.passport || cp || d.data.sample || await D.hasPassport(p.member_id), 'passport');
+      let pay = null, pE = null; if (d.kind === 'pay' && !p.payout_enc) { if (cl) { need(cin, 'client_login', 403); need(cl.payout_enc, cl.payout_new_enc ? 'client_paywait' : 'client_nopay'); pE = cl.payout_enc; pay = await dec(pE) } else { pay = payoutOf(x.payout); pE = await enc(pay) } }
+      const m = x.passport ? passFile(x.passport) : null, file = m?.file || null;
+      const at = new Date(), ev = await sha([d.body_hash, JSON.stringify(det), await sha(sig), file ? await sha(file) : cp ? cp.passport_hash : '-', ...(pay ? [JSON.stringify(pay)] : []), at.toISOString()].join('|'));
       const dE = await enc(det), sE = await enc(sig), fE = file ? await encB(file) : null;
       const finished = await sql.begin(async q => {
         const [doc] = await q`select status from docs where id=${d.id} for update`; need(doc.status === 'open' || (late && doc.status === 'signed'), 'closed');
-        const r = await q`update parties set signed_at=${at},details_enc=${dE},signature_enc=${sE},passport_enc=${fE},passport_type=${m ? m[1] : null},passport_at=${m ? at : null},evidence_hash=${ev},payout_enc=coalesce(${pE},payout_enc),payout_at=case when ${pE}::text is null then payout_at else ${at} end,ip=${ip},ua=${ua},lang=${isLang(x.lang, p.lang || 'en')},issue=null where id=${p.id} and signed_at is null returning id`; need(r.length, 'already');
+        const r = await q`update parties set signed_at=${at},details_enc=${dE},signature_enc=${sE},passport_enc=${fE},passport_type=${m ? m.type : null},passport_at=${m ? at : cp ? cp.passport_at : null},passport_hash=${file ? await sha(file) : cp ? cp.passport_hash : null},passport_client=${cp ? cp.id : null},evidence_hash=${ev},payout_enc=coalesce(${pE},payout_enc),payout_at=case when ${pE}::text is null then payout_at else ${at} end,ip=${ip},ua=${ua},lang=${isLang(x.lang, p.lang || 'en')},issue=null where id=${p.id} and signed_at is null returning id`; need(r.length, 'already');
         await log(q, d.id, p.id, 'signed', ip, ev);
         if (d.deal_id) return D.finish(q, d);
         const [{ n }] = await q`select count(*)::int n from parties where doc_id=${d.id} and signed_at is null`;
@@ -118,7 +128,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
       await log(sql, d.id, p.id, 'payout_saved', ip); const [p2] = await byToken(x.t); return partyView(p2, d);
     },
     async report(x, ctx) { const [p, d] = await byToken(x.t); await rate('report' + p.id, 30, 3600); await D.part.report(x, ctx, p, d); return partyView(...await byToken(x.t)) },
-    async change(x, ctx) { const [p, d] = await byToken(x.t); await rate('change' + p.id, 5, 3600); await D.part.change(x, ctx, p, d); return partyView(...await byToken(x.t)) },
+    async change(x, ctx) { const [p, d] = await byToken(x.t); await rate('change' + p.id, 5, 3600); need(!await C.byMail(p.email), 'client_payout'); await D.part.change(x, ctx, p, d); return partyView(...await byToken(x.t)) },
     async issue(x, { ip }) {
       const [p, d] = await byToken(x.t); await rate('issue' + p.id, 5, 3600); const text = line(x.text, 600, true, 'issue');
       await sql`update parties set issue=${text},issue_at=now() where id=${p.id}`; await log(sql, d.id, p.id, 'issue', ip, text);
@@ -133,7 +143,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
     async padGet(x) { const k = await sha(String(x.k || '')), [r] = await sql`select sig_enc from pads where k=${k} and expires>now()`; need(r, 'pad', 404); if (!r.sig_enc) return {}; await sql`delete from pads where k=${k}`; return { signature: await dec(r.sig_enc) } },
   });
   const own = {
-    ...D.own, ...H.own,
+    ...D.own, ...H.own, ...C.own,
     // Всё для ZIP одним ответом: чат, подписанные документы, участники, журнал. Паспортов и реквизитов здесь нет.
     async pack(x, ctx) {
       const boss = ctx.me.role === 'owner', id = x.deal || x.chat; need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404);
@@ -167,7 +177,7 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
       if (JSON.stringify(old) === JSON.stringify(d)) return { signed: !!c.signed_at };
       await sql`update company set details_enc=${await enc(d)},signature_enc=null,signed_at=null,updated_at=now()`; await log(sql, null, null, 'company_changed', ip, null, me.role); await notify('company_changed', null, { only: 'paymaster' }); return { signed: false };
     },
-    async list(_, { me }) { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list(me.role === 'owner'), chats: await H.list(me.role) } },
+    async list(_, { me }) { return { docs: await sql`select d.id,d.number,d.title,d.status,d.created,count(p.id)::int total,count(p.signed_at)::int signed,count(p.issue)::int issues from docs d join parties p on p.doc_id=d.id where d.deal_id is null group by d.id order by d.created desc limit 300`, deals: await D.list(me.role === 'owner'), chats: await H.list(me.role), clients: await C.waiting() } },
     async create(x, { ip, me }) {
       const [c] = await sql`select * from company`, op = c.signed_at ? { ...await dec(c.details_enc), signature: await dec(c.signature_enc) } : null;
       let data; try { data = normalize(x.data) } catch (e) { throw new UserError(e.message.startsWith('v:') ? e.message : 'server') } if (!op) data.sample = true;
@@ -195,20 +205,21 @@ export function makeApi({ sql, secret, mail, site, translate, video, later = p =
     },
     async resign(x, { ip, me }) {
       const p = await one(x.party), d = await getDoc(p.doc_id); need(d.status === 'open' && p.signed_at, 'closed'); const keepPay = d.kind === 'pay';
-      await sql`update parties set signed_at=null,details_enc=null,signature_enc=null,passport_enc=null,passport_type=null,passport_at=null,evidence_hash=null,ip=null,ua=null where id=${p.id}`; if (keepPay) await sql`update parties set payout_enc=null,payout_at=null where id=${p.id}`; await log(sql, d.id, p.id, 'resign_requested', ip, p.evidence_hash, me.role); await send(p, d, 'remind'); return ownerView(d);
+      await sql`update parties set signed_at=null,details_enc=null,signature_enc=null,passport_enc=null,passport_type=null,passport_at=null,passport_hash=null,passport_client=null,evidence_hash=null,ip=null,ua=null where id=${p.id}`; if (keepPay) await sql`update parties set payout_enc=null,payout_at=null where id=${p.id}`; await log(sql, d.id, p.id, 'resign_requested', ip, p.evidence_hash, me.role); await send(p, d, 'remind'); return ownerView(d);
     },
     async unlock(x, { ip, me }) { const p = await one(x.party), d = await getDoc(p.doc_id); need(d.status === 'signed' && !d.deal_id, 'closed'); await sql`update parties set payout_enc=null,payout_at=null where id=${p.id}`; await log(sql, d.id, p.id, 'payout_unlocked', ip, null, me.role); return ownerView(d) },
-    async passport(x, { ip, me }) { const p = await one(x.party); const [f] = await sql`select passport_enc,passport_type from parties where id=${p.id}`; need(f?.passport_enc, 'not_found', 404); await log(sql, p.doc_id, p.id, 'passport_viewed', ip, null, me.role); return { file: `data:${f.passport_type};base64,${b64(await decB(new Uint8Array(f.passport_enc)))}` } },
+    async passport(x, { ip, me }) { const p = await one(x.party); const [f] = await sql`select coalesce(p.passport_enc,c.passport_enc) passport_enc,coalesce(p.passport_type,c.passport_type) passport_type from parties p left join clients c on c.id=p.passport_client and c.passport_hash=p.passport_hash where p.id=${p.id}`; need(f?.passport_enc, 'not_found', 404); await log(sql, p.doc_id, p.id, 'passport_viewed', ip, null, me.role); return { file: `data:${f.passport_type};base64,${b64(await decB(new Uint8Array(f.passport_enc)))}` } },
     async payoutView(x, { ip, me }) { const p = await one(x.party); need(p.payout_enc, 'not_found', 404); await log(sql, p.doc_id, p.id, 'payout_viewed', ip, null, me.role); return dec(p.payout_enc) },
     async cancel(x, { ip, me }) { const d = await getDoc(x.id); need(!d.deal_id, 'closed'); const r = await sql`update docs set status='cancelled',closed_at=now() where id=${d.id} and status='open' returning id`; need(r.length, 'closed'); await wipe(d, ip, 'cancelled', me.role); return ownerView(await getDoc(d.id)) },
     async close(x, { ip, me }) { const d = await getDoc(x.id); need(!d.deal_id, 'closed'); const r = await sql`update docs set status='closed',closed_at=now() where id=${d.id} and status='signed' returning id`; need(r.length, 'closed'); await wipe(d, ip, 'deal_closed', me.role); return ownerView(await getDoc(d.id)) },
   };
-  const wipe = async (d, ip, ev, role) => { await sql`update parties set passport_enc=null,passport_type=null,payout_enc=null where doc_id=${d.id}`; await log(sql, d.id, null, ev, ip, null, role) };
+  const wipe = async (d, ip, ev, role) => { await sql`update parties set passport_enc=null,passport_type=null,passport_client=null,payout_enc=null where doc_id=${d.id}`; await log(sql, d.id, null, ev, ip, null, role) };
   const one = async id => { need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404); const [p] = await sql`select * from parties where id=${id} and ${kept()}`; need(p, 'not_found', 404); return p };
 
   const run = async (x, ctx) => {
     if (x?.action === 'check' && String(ctx.auth).startsWith('tk.')) { need(await isTicket(ctx.auth), 'login', 401); return { ok: true } }
     if (Object.hasOwn(H.both, x?.action)) { if (x.action !== 'chatPoll') await rate('chat' + ctx.ip, 300, 300); if (x.action === 'chatJoin') await rate('join' + ctx.ip, 20, 900); return H.both[x.action](x, ctx) }
+    if (Object.hasOwn(C.pub, x?.action)) { await rate('cl' + ctx.ip, 240, 300); return C.pub[x.action](x, ctx) }
     if (Object.hasOwn(actions, x?.action)) { await rate(x.action === 'padGet' ? 'pg' + ctx.ip : 'ip' + ctx.ip, x.action === 'padGet' ? 900 : 240, 300); return actions[x.action](x, ctx) }
     need(Object.hasOwn(own, x?.action), 'not_found', 404); const me = await who(ctx.auth); return own[x.action](x, { ...ctx, me });
   };
