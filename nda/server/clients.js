@@ -1,12 +1,11 @@
 // Постоянные клиенты: карточка у админов, личный кабинет клиента, Face ID и пуш для всех, у кого есть кабинет.
-import { sha, token, need, same, b64, isMail, isLang, line, details, passFile } from './util.js';
+import { sha, token, need, same, b64, isMail, isLang, line, details, passFile, deviceOf } from './util.js';
 import { payoutOf } from './deal.js';
 import { goodSub, newKeys, sendPush, u64, un64 } from './push.js';
 import { brief } from './mail.js';
 const uuid = id => need(/^[0-9a-f-]{36}$/.test(id || ''), 'not_found', 404), tail = s => '•••• ' + String(s).slice(-4);
 export const maskPay = p => !p ? null : [p.wallet && `${p.network} ${tail(p.wallet)}`, p.iban && `IBAN ${tail(p.iban)}`].filter(Boolean).join(', ');
 const hideMail = e => e.replace(/^(.)(.*)(@.*)$/, (_, a, b, d) => a + '•'.repeat(Math.min(b.length, 6)) + d);
-const deviceOf = ua => (/iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(ua || '') || ['?'])[0].replace('Macintosh', 'Mac') + ' · ' + (/(Edg|OPR|CriOS|FxiOS|Firefox|Chrome|Safari)/.exec(ua || '') || ['?'])[0].replace('CriOS', 'Chrome').replace('FxiOS', 'Firefox').replace('Edg', 'Edge').replace('OPR', 'Opera');
 export function clients({ sql, enc, dec, encB, decB, who, rate, mail, site, later, link, webauthn, pushFetch, newSession }) {
   const log = (id, event, ip, actor, note = null) => sql`insert into log(client_id,event,ip,actor,note) values(${id},${event},${ip},${actor},${note})`, home = `${site}/#client`, card = id => `${site}/#cl=${id}`;
   const post = async (type, m) => { try { return await mail(type, m) ? 'sent' : 'off' } catch (e) { console.error('client mail', type, e.message); return 'failed' } };
@@ -119,7 +118,7 @@ export function clients({ sql, enc, dec, encB, decB, who, rate, mail, site, late
     async keyIn(x, ctx) {
       await rate('keyin' + ctx.ip, 30, 900); const h = await take(x.k); need(!h.admin_id && !h.client_id, 'key_old', 401); const [p] = await sql`select * from passkeys where id=${String(x.resp?.id || '')}`; need(p, 'key_none', 401);
       let v; try { v = await webauthn.verifyAuthenticationResponse({ response: x.resp, expectedChallenge: h.challenge, expectedOrigin: site, expectedRPID: rpID, requireUserVerification: true, credential: { id: p.id, publicKey: un64(p.pub), counter: Number(p.counter), transports: p.transports ? p.transports.split(',') : undefined } }) } catch (e) { console.error('key', e.message) } need(v?.verified, 'key_bad', 401);
-      await sql`update passkeys set counter=${v.authenticationInfo.newCounter},used_at=now() where id=${p.id}`; if (p.admin_id) return newSession(p.admin_id);
+      await sql`update passkeys set counter=${v.authenticationInfo.newCounter},used_at=now() where id=${p.id}`; if (p.admin_id) return newSession(p.admin_id, ctx.ua);
       const c = await live(p.client_id); need(!c.trashed_at, 'key_none', 401); return session(c, x, ctx, 'client_face');
     },
     async keyAddStart(x, ctx) {
@@ -148,7 +147,6 @@ export function clients({ sql, enc, dec, encB, decB, who, rate, mail, site, late
   }
   // Пуш повторяет письма. На экране блокировки только событие и номер: ни сторон, ни сумм, ни текста сообщений.
   const pushTo = async (type, m) => { const e = String(m.to || '').toLowerCase(); await deliver(await sql`select p.* from pushes p left join admins a on a.id=p.admin_id left join clients c on c.id=p.client_id where a.email=${e} or (c.email=${e} and c.trashed_at is null)`, type, m) };
-  const hasPush = async () => (await sql`select 1 from pushes limit 1`).length > 0;
   const waiting = async () => (await sql`select count(*)::int n from clients where payout_new_at is not null and trashed_at is null`)[0].n;
-  return { pub, own, bySession, byMail, pushTo, hasPush, waiting };
+  return { pub, own, bySession, byMail, pushTo, waiting, canOk };
 }

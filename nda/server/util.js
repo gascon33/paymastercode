@@ -39,3 +39,5 @@ export function passFile(s) {
   const m = /^data:(image\/jpeg|image\/png|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(s || ''); need(m, 'passport'); const file = unb64(m[2]); need(file.length > 2000 && file.length < 4.5e6, 'passport_size');
   need(hex(file.slice(0, 4)).startsWith({ 'image/jpeg': 'ffd8ff', 'image/png': '89504e47', 'application/pdf': '25504446' }[m[1]]), 'passport'); return { file, type: m[1] };
 }
+// Название устройства для списка входов, без версии и лишних подробностей.
+export const deviceOf = ua => (/iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(ua || '') || ['?'])[0].replace('Macintosh', 'Mac') + ' · ' + (/(Edg|OPR|CriOS|FxiOS|Firefox|Chrome|Safari)/.exec(ua || '') || ['?'])[0].replace('CriOS', 'Chrome').replace('FxiOS', 'Firefox').replace('Edg', 'Edge').replace('OPR', 'Opera');

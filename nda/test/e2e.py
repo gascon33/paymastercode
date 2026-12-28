@@ -38,7 +38,7 @@ with sync_playwright() as w:
     ms=mails('invite')[-2:]; print(ms, mails('sent')[-1:])
     q=page('de-DE'); q.goto(ms[0][2]); q.wait_for_selector('#form'); fill_party(q,'Muster Mann',None,False); shot(q,'sample_de'); q.click('#go'); q.wait_for_selector('.okbox'); shot(q,'sample_de2')
     # invite PM
-    p.click('#tp'); p.wait_for_selector('#iv'); p.fill('#pe','owner@test.io'); p.click('#iv .main'); p.wait_for_timeout(400); print('same mail:',p.inner_text('#toast')); p.fill('#pe','pm@test.io'); p.select_option('#pl','ar'); p.click('#iv .main'); p.wait_for_timeout(600); shot(p,'set1')
+    p.click('#st'); p.wait_for_selector('#iv'); p.fill('#pe','owner@test.io'); p.click('#iv .main'); p.wait_for_timeout(400); print('same mail:',p.inner_text('#toast')); p.fill('#pe','pm@test.io'); p.select_option('#pl','ar'); p.click('#iv .main'); p.wait_for_timeout(600); shot(p,'set1')
     assert 'setup=' not in p.content()
     link=mails('pm_invite')[-1]; print(link); m=page('ar-AE'); m.goto(link[2]); m.wait_for_selector('#sf'); shot(m,'pm_setup_ar'); m.fill('#pw','pm-pass-12345'); m.fill('#pw2','pm-pass-1234X'); m.click('#sf .main'); m.wait_for_timeout(300); print('mismatch:',m.inner_text('#toast')); m.fill('#pw2','pm-pass-12345')
     for k,v in dict(company='PayMaster Global Ltd',country='United Arab Emirates',reg='CN-123456',name='John Paymaster',position='Director').items(): m.fill('#'+k,v)
@@ -64,7 +64,7 @@ with sync_playwright() as w:
         dl.value.save_as(f'/tmp/nda_{l}.pdf')
     q.click('[data-v="USDT TRC-20"]'); q.fill('#wallet','TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'); q.click('#pay .main'); q.wait_for_selector('#pay',state='detached')
     # issue mail + owner edits company
-    p.click('#tp'); p.wait_for_selector('#ec'); shot(p,'set2'); p.click('#ec'); p.wait_for_selector('#cf'); p.fill('#reg','CN-999'); p.click('#cf .main'); p.wait_for_timeout(600); shot(p,'set3'); print('changed:',mails('company_changed'))
+    p.click('#st'); p.wait_for_selector('#ec'); shot(p,'set2'); p.click('#ec'); p.wait_for_selector('#cf'); p.fill('#reg','CN-999'); p.click('#cf .main'); p.wait_for_timeout(600); shot(p,'set3'); print('changed:',mails('company_changed'))
     p.click('#bk'); p.wait_for_selector('.docs button'); shot(p,'home1'); p.locator('.docs button').first.click(); p.wait_for_selector('[data-a=pass]'); assert 'Agent Secret' in p.content(); p.click('summary'); shot(p,'doc_ru')
     p.locator('[data-a=pass]').first.click(); p.wait_for_selector('.pass'); p.click('dialog .ghost'); p.locator('[data-a=pay]').first.click(); p.wait_for_selector('dl'); print(p.inner_text('dl')); p.click('dialog .ghost')
     p.click('#close'); p.click('dialog .main'); p.wait_for_selector('#close',state='detached'); assert p.locator('[data-a=pass]').count()==0

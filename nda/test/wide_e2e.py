@@ -11,7 +11,7 @@ with sync_playwright() as w:
         p=br.new_context(locale=loc,accept_downloads=True,**V).new_page(); p.set_default_timeout(9000); p.on('pageerror',lambda e:errs.append(str(e))); p.on('console',lambda m:m.type=='error' and errs.append(m.text)); p.on('response',lambda r:r.status>=400 and print('HTTP',r.status,r.url,(r.request.post_data or '')[:60],r.text()[:80])); return p
     def say(p,t): p.fill('#tx',t); p.press('#tx','Enter') if p.viewport_size['width']==1440 else p.click('#say .main'); p.wait_for_function("document.querySelector('#tx').value===''")
     p=page('ru-RU',PC); p.goto(B); p.click('#go'); p.click('[data-v=admin]'); p.fill('#em','owner@test.io'); p.fill('#pw','test-pass-123'); p.click('.main'); p.wait_for_selector('#nav [data-go=nc]'); shot(p,'home0')
-    p.click('#nav [data-go=nc]'); p.wait_for_selector('#ti'); shot(p,'newchat'); p.fill('#ti','x'*5); p.click('#nav [data-go=set]'); p.wait_for_selector('dialog .main'); p.click('dialog .main'); p.wait_for_selector('#mf'); shot(p,'settings')
+    p.click('#nav [data-go=nc]'); p.wait_for_selector('#ti'); shot(p,'newchat'); p.fill('#ti','x'*5); p.click('#nav [data-go=set]'); p.wait_for_selector('dialog .main'); p.click('dialog .main'); p.wait_for_selector('#cc'); shot(p,'settings')
     p.click('#nav [data-go=nc]'); p.click('[data-v=deal]'); p.wait_for_selector('#bm'); p.click('#bm summary'); p.fill('#ti','Поставка дизельного топлива')
     for k,m in dict(seller='s@t.io',buyer='b@t.io',S1_0='a1@t.io',B1_0='a2@t.io').items(): p.fill('#em_'+k,m)
     p.click('#nx'); p.wait_for_selector('#msgs')

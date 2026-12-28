@@ -1,6 +1,6 @@
 // Сервер NDA. Не зависит от среды: получает sql, секрет шифрования, почтовик и адрес сайта.
 import { normalize, bodyText, readBody } from '../src/text.js';
-import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature, passFile } from './util.js';
+import { b64, unb64, hex, sha, token, need, UserError, box, pass, same, newPass, isMail, isLang, line, details, companyOf, signature, passFile, deviceOf } from './util.js';
 import { deals, payoutOf } from './deal.js';
 import { chats } from './chat.js';
 import { clients, maskPay } from './clients.js';
@@ -15,10 +15,11 @@ export function makeApi({ sql, secret, mail: post, site, translate, video, webau
     const [r] = await sql`insert into rates as r(k,expires) values(${h},now()+${sec}*interval '1 second') on conflict(k) do update set n=case when r.expires<now() then 1 else r.n+1 end, expires=case when r.expires<now() then excluded.expires else r.expires end returning n`;
     need(r.n <= n, 'too_many', 429);
   }
-  async function newSession(admin, q = sql) { const t = token(); await q`delete from sessions where expires<now()`; await q`insert into sessions(token_hash,expires,admin_id) values(${await sha(t)},now()+interval '14 days',${admin})`; return { session: t } }
-  async function who(auth) { need(auth, 'login', 401); const [a] = await sql`select a.* from sessions s join admins a on a.id=s.admin_id where s.token_hash=${await sha(auth)} and s.expires>now()`; need(a, 'login', 401); return a }
+  async function newSession(admin, ua, q = sql) { const t = token(); await q`delete from sessions where expires<now()`; await q`insert into sessions(token_hash,expires,admin_id,device,seen_at) values(${await sha(t)},now()+interval '14 days',${admin},${deviceOf(ua)},now())`; return { session: t } }
+  async function who(auth) { need(auth, 'login', 401); const [a] = await sql`select a.* from sessions s join admins a on a.id=s.admin_id where s.token_hash=${await sha(auth)} and s.expires>now()`; need(a, 'login', 401); await sql`update sessions set seen_at=now() where token_hash=${await sha(auth)} and (seen_at is null or seen_at<now()-interval '5 minutes')`; return a }
   // Пропуск на 2 минуты, по которому сервер сам обращается к переводчику.
   const ticket = async exp => `tk.${exp}.${await sha(`${secret}|translate|${exp}`)}`, isTicket = async t => { const [, exp] = String(t || '').split('.'); return /^\d{13}$/.test(exp || '') && Number(exp) > Date.now() && same(await ticket(exp), t) };
+  async function proof(me, p) { await rate('proof' + me.id, 8, 900); const [salt, h] = (me.pass_hash || 'x.' + '0'.repeat(64)).split('.'); need(same(await pass(String(p || '').slice(0, 200), salt), h) && me.pass_hash, 'pass_old', 403) }
   async function bySetup(code) { const [a] = await sql`select * from admins where setup_hash=${await sha(String(code || ''))} and setup_expires>now()`; need(a, 'setup', 404); return a }
 
   const link = t => `${site}/#s=${t}`;
@@ -74,7 +75,7 @@ export function makeApi({ sql, secret, mail: post, site, translate, video, webau
       await rate('setup' + ip, 20, 900); const a = await bySetup(code), [c] = await sql`select * from company`;
       return { role: a.role, lang: a.lang, email: a.email, company: a.role === 'paymaster' && !c.signed_at ? { details: await dec(c.details_enc) } : null };
     },
-    async setup(x, { ip }) {
+    async setup(x, { ip, ua }) {
       await rate('setup' + ip, 20, 900); const a = await bySetup(x.code), h = await newPass(x.password), [c] = await sql`select signed_at from company`, first = !a.joined_at;
       let d, s; if (a.role === 'paymaster' && !c.signed_at) { d = companyOf(x.details); s = signature(x.signature); need(x.agree === true, 'agree') }
       await sql.begin(async q => {
@@ -83,12 +84,12 @@ export function makeApi({ sql, secret, mail: post, site, translate, video, webau
         if (d) { await q`update company set details_enc=${await enc(d)},signature_enc=${await enc(s)},signed_at=now(),updated_at=now()`; await log(q, null, null, 'company_signed', ip, null, a.role) }
       });
       if (first && a.role === 'paymaster') await notify('pm_ready', null, { only: 'owner' });
-      return newSession(a.id);
+      return newSession(a.id, ua);
     },
-    async login({ email, password }, { ip }) {
+    async login({ email, password }, { ip, ua }) {
       await rate('login' + ip, 8, 900); await rate('login-all', 80, 900);
       const [a] = await sql`select * from admins where email=${String(email || '').trim().toLowerCase()}`, [salt, h] = (a?.pass_hash || 'x.' + '0'.repeat(64)).split('.');
-      const ok = same(await pass(String(password || '').slice(0, 200), salt), h); need(ok && a?.pass_hash, 'password', 401); return newSession(a.id);
+      const ok = same(await pass(String(password || '').slice(0, 200), salt), h); need(ok && a?.pass_hash, 'password', 401); return newSession(a.id, ua);
     },
     async forgot({ email }, { ip }) {
       await rate('forgot' + ip, 5, 3600); const [a] = await sql`select * from admins where email=${String(email || '').trim().toLowerCase()} and joined_at is not null`;
@@ -160,9 +161,22 @@ export function makeApi({ sql, secret, mail: post, site, translate, video, webau
     },
     async setTranslate(x, { me, ip }) { need(me.role === 'owner', 'forbidden', 403); await sql`update company set chat_translate=${x.on === true}`; await log(sql, null, null, x.on === true ? 'translate_on' : 'translate_off', ip, null, me.role); return { ok: true } },
     async setTest(x, { me, ip }) { await sql`update admins set test_mode=${x.on === true} where id=${me.id}`; await log(sql, null, null, x.on === true ? 'test_on' : 'test_off', ip, null, me.role); return { ok: true } },
-    async saveMe(x, { me }) {
-      const email = isMail(x.email), [z] = await sql`select 1 from admins where email=${email} and id<>${me.id}`; need(!z, 'email_used');
-      await sql`update admins set email=${email},lang=${isLang(x.lang, me.lang)} where id=${me.id}`; return { ok: true };
+    // ---- личный кабинет: у админа и у PayMaster свой, чужой не виден
+    async cabinet(_, { me, auth }) {
+      const h = await sha(auth), pm = me.role === 'paymaster', [co] = await sql`select signed_at from company`;
+      const sessions = (await sql`select id,device,created,seen_at seen,token_hash from sessions where admin_id=${me.id} and expires>now() order by coalesce(seen_at,created) desc`).map(({ token_hash, ...s }) => ({ ...s, mine: token_hash === h }));
+      const accept = await sql`select distinct on(z.id) z.id,z.number,z.title from docs d join deals z on z.id=d.deal_id where d.kind<>'nda' and d.status='open' and d.pm_at is null and z.status='open' and z.trashed_at is null and (${pm} or coalesce((z.data->>'sample')::boolean,false))`, changes = await sql`select distinct on(z.id) z.id,z.number,z.title from parties p join docs d on d.id=p.doc_id join deals z on z.id=d.deal_id where p.change_enc is not null and p.change_ok is null and z.status='open' and z.trashed_at is null`;
+      const pays = await C.canOk(me) ? await Promise.all((await sql`select id,name_enc from clients where payout_new_at is not null and trashed_at is null order by payout_new_at`).map(async c => ({ id: c.id, name: await dec(c.name_enc) }))) : [], chats = (await H.list(me.role)).filter(c => !c.trashed && c.unread).map(({ id, number, title, unread }) => ({ id, number, title, unread }));
+      const log = await Promise.all((await sql`select l.event,l.at,coalesce(d.number,z.number,l.note) note,c.name_enc from log l left join docs d on d.id=l.doc_id left join deals z on z.id=l.deal_id left join clients c on c.id=l.client_id where l.actor=${me.role} order by l.id desc limit 60`).map(async ({ name_enc, ...l }) => ({ ...l, note: name_enc ? await dec(name_enc) : l.note })));
+      return { role: me.role, name: await dec(me.name_enc) || '', email: me.email, lang: me.lang, sessions, wait: { company: pm && !co.signed_at, accept, changes, pays, chats }, log };
+    },
+    async cabinetName(x, { me }) { const n = line(x.name, 120, false); await sql`update admins set name_enc=${n ? await enc(n) : null} where id=${me.id}`; return { ok: true } },
+    // Почта и пароль меняются только с текущим паролем: с чужим открытым телефоном кабинет не увести.
+    async cabinetMail(x, { me, ip }) { await proof(me, x.password); const email = isMail(x.email); if (email === me.email) return { ok: true }; const [z] = await sql`select 1 from admins where email=${email} and id<>${me.id} union all select 1 from clients where email=${email}`; need(!z, 'email_used'); await sql`update admins set email=${email} where id=${me.id}`; await log(sql, null, null, 'me_mail', ip, null, me.role); return { ok: true } },
+    async cabinetPass(x, { me, ip, auth }) { await proof(me, x.password); const h = await newPass(x.next); await sql.begin(async q => { await q`update admins set pass_hash=${h},setup_hash=null,setup_expires=null where id=${me.id}`; await q`delete from sessions where admin_id=${me.id} and token_hash<>${await sha(auth)}` }); await log(sql, null, null, 'me_pass', ip, null, me.role); return { ok: true } },
+    async cabinetOut(x, { me, ip }) {
+      if (x.id) { need(/^[0-9a-f-]{36}$/.test(x.id), 'not_found', 404); await sql`delete from sessions where id=${x.id} and admin_id=${me.id}`; await log(sql, null, null, 'me_out', ip, null, me.role); return { ok: true } }
+      await sql`delete from sessions where admin_id=${me.id}`; await sql`delete from pushes where admin_id=${me.id}`; await log(sql, null, null, 'me_out_all', ip, null, me.role); return { ok: true };
     },
     async setLang(x, { me }) { await sql`update admins set lang=${isLang(x.lang, me.lang)} where id=${me.id}`; return { ok: true } },
     async invitePm(x, { me, ip }) {
