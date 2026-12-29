@@ -5,6 +5,8 @@ import { CH } from './chat-i18n.js';
 import { DC } from './deal-i18n.js';
 import { root, $, $$, esc, of, f, c, lang, S, api, run, say, toast, stay, confirmBox, ask, ownerHead, head, home, dateOf, tokOf, session, store, chips, onChips, field, wide, layout, ping, badge, zipBox, getZip } from './app.js';
 import { dealPage, archive, ndaFrom } from './deal.js';
+import { ALL, LANGS } from './text.js';
+import { canVoice, listen, sizeOf, kill } from './voice.js';
 const h = () => CH[lang], when = t => dateOf(t, true), name = w => !w ? '' : w.actor === 'owner' ? c.r_owner : of(w.label) + (w.code ? ` · ${w.code}` : '');
 let V = null, ref = null, timer = 0, draft = '', flip = new Set, beat = 0;
 let fresh = 0, unread = 0; // пришло, пока вкладка в фоне; пришло, пока видео на весь экран
@@ -49,25 +51,27 @@ async function send(url, text) {
   if (navigator.share) { try { await navigator.share({ text, url }) } catch { } return } try { await navigator.clipboard.writeText(url); toast(c.copied) } catch { ask(`<h2>${c.linkT}</h2><p class="brk" dir="ltr">${esc(url)}</p><button class="main" data-x="no">${c.closeB}</button>`) }
 }
 const invite = video => send(V.join + (video ? '&v=1' : ''), V.open ? (video ? h().shOV : h().shO) : video ? h().shV : h().shT);
-const headOf = () => { const again = () => { grab(); draw() }; V.me.admin ? ownerHead(again, V.id) : head('', again) }, grab = () => { const e = $('#tx'); if (e) draft = e.value };
+const headOf = () => { const again = () => { grab(); draw() }; V.me.admin ? ownerHead(again, V.id) : head('', again) }, grab = () => { const e = $('#tx'); if (e) draft = rec ? rec.base : e.value };
 function draw(first) {
+  hush();
   headOf(); document.title = V.number + ' · PayMasterCode'; const a = V.me.admin, banner = V.sample ? `<p class="banner">${of(SAMPLE)}</p>` : '', back = a ? `<button class="link back" id="bk">${V.deal ? DC[lang].toDeal : DC[lang].all}</button>` : '';
   if (!V.me.agreed) {
     root.innerHTML = `${banner}<section class="intro"><small>${h().role}</small><h1>${esc(of(V.me.label))}${V.me.code ? ` · <span class="nb">${esc(V.me.code)}</span>` : ''}</h1><p dir="auto">${esc(of(V.title))}</p></section><section class="card"><h2>${h().rules}</h2>${rules()}<button class="main" id="ok">${h().ok}</button></section>`;
     $('#ok').onclick = e => run(e.target, async () => { V = await api('chatAgree', { ...ref, agree: true, lang }); draw(true); scrollTo(0, 0) }); return;
   }
   layout('cht'); if ($('#call')) callOn(true); const muted = !!store('pmc-mute');
-  root.innerHTML = `<div class="cv"><div class="ctop">${back}${banner}<section class="intro chat"><small>${esc(V.number)}</small><h1 dir="auto">${esc(of(V.title))}</h1></section></div><div class="cside"><details class="card" id="ppl" ${wide.matches ? 'open' : ''}><summary>${h().who}: <span id="num"></span> <small id="cnt"></small></summary><ul class="stat" id="seats"></ul><label class="sw"><span>${h().snd}</span><input type="checkbox" role="switch" id="snd" ${muted ? '' : 'checked'}></label></details><div class="two acts" id="acts"></div></div><div class="cmain"><ol class="msgs" id="msgs" role="log"></ol><form class="say" id="say"><textarea id="tx" rows="1" maxlength="1500" dir="auto" placeholder="${h().ph}" aria-label="${h().ph}"></textarea><button class="main" aria-label="${h().send}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V5M5 11.5 12 4.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form></div>${a ? `<div class="cfoot"><details class="plain zp"><summary>${h().zip}</summary>${zipBox()}</details>${S.me.role === 'owner' && !V.deal ? `<button class="link bad" id="del">${DC[lang].trash}</button>` : ''}</div>` : ''}</div>`;
+  root.innerHTML = `<div class="cv"><div class="ctop">${back}${banner}<section class="intro chat"><small>${esc(V.number)}</small><h1 dir="auto">${esc(of(V.title))}</h1></section></div><div class="cside"><details class="card" id="ppl" ${wide.matches ? 'open' : ''}><summary>${h().who}: <span id="num"></span> <small id="cnt"></small></summary><ul class="stat" id="seats"></ul><label class="sw"><span>${h().snd}</span><input type="checkbox" role="switch" id="snd" ${muted ? '' : 'checked'}></label></details><div class="two acts" id="acts"></div></div><div class="cmain"><ol class="msgs" id="msgs" role="log"></ol><form class="say" id="say"><div class="vbar" id="vbar" hidden><i></i><span id="vt" aria-live="off"></span><select id="vl" aria-label="${h().vL}">${ALL.map(l => `<option value="${l}">${LANGS[l]}</option>`).join('')}</select><button type="button" class="inl" id="vx">${c.cancel}</button></div><p class="note vh" id="vh" hidden>${h().vC}</p><textarea id="tx" rows="1" maxlength="1500" dir="auto" placeholder="${h().ph}" aria-label="${h().ph}"></textarea>${canVoice() ? `<button type="button" class="mic" id="mic" aria-label="${h().vB}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}<button class="main" aria-label="${h().send}"><svg class="ok1" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="go1" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V5M5 11.5 12 4.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form></div>${a ? `<div class="cfoot"><details class="plain zp"><summary>${h().zip}</summary>${zipBox()}</details>${S.me.role === 'owner' && !V.deal ? `<button class="link bad" id="del">${DC[lang].trash}</button>` : ''}</div>` : ''}</div>`;
   $('#snd').onchange = e => { store('pmc-mute', e.target.checked ? '' : '1'); if (e.target.checked) ping() }; $('#zip')?.addEventListener('click', e => getZip(e.target, V.deal ? { deal: V.deal } : { chat: V.id }));
-  const T = $('#tx'), grow = () => { T.style.height = 'auto'; T.style.height = Math.min(T.scrollHeight + 2, 160) + 'px' }; T.value = draft; T.oninput = grow; grow();
+  const T = $('#tx'), grow = () => { T.style.height = 'auto'; T.style.height = Math.min(T.scrollHeight + 2, 160) + 'px' }; T.value = draft; T.oninput = () => { grow(); $('#vh').hidden = true }; grow();
   T.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover) and (pointer:fine)').matches) { e.preventDefault(); $('#say').requestSubmit() } };
-  $('#say').onsubmit = e => { e.preventDefault(); const text = T.value.trim(); if (!text) return; run($('#say .main'), async () => { const r = await api('chatSend', { ...ref, text }); T.value = draft = ''; grow(); if (r.hidden) toast(h().hid); await poll(true) }) };
+  $('#mic')?.addEventListener('click', () => dictate(grow)); $('#vx').onclick = () => hush(true); $('#vl').onchange = e => { store('pmc-vl', e.target.value); if (rec) { rec.text = ''; rec.on?.setLang(e.target.value) } };
+  $('#say').onsubmit = e => { e.preventDefault(); if (rec) return written(); const text = T.value.trim(); if (!text) return; run($('#say .main'), async () => { const r = await api('chatSend', { ...ref, text }); T.value = draft = ''; $('#vh').hidden = true; grow(); if (r.hidden) toast(h().hid); await poll(true) }) };
   $('#bk')?.addEventListener('click', () => V.deal ? run(null, async () => { const x = await api('deal', { id: V.deal }); leave(); dealPage(x); scrollTo(0, 0) }) : (leave(), home()));
   $('#del')?.addEventListener('click', e => run(e.target, async () => { await api('chatTrash', { chat: V.id }); leave(); toast(h().trashed); stay(); await archive() }));
   $('#msgs').onclick = e => { const b = e.target.closest('[data-flip]'); if (b) { const k = +b.dataset.flip; flip.has(k) ? flip.delete(k) : flip.add(k); msgs() } else if (e.target.closest('[data-join]')) call(e.target); else if (e.target.closest('[data-shv]')) invite(true); else if (e.target.closest('[data-nda]')) makeNda(e.target) };
   side(); msgs(); if (first) bottom(); stop(); const b = beat; timer = setTimeout(() => loop(b), 3000);
 }
-export const leave = () => { stop(); endCall(); V = null; waiting = false; fresh = 0; badge('chat', 0) };
+export const leave = () => { stop(); hush(); kill(); endCall(); V = null; waiting = false; fresh = 0; badge('chat', 0) };
 const bottom = () => { const m = $('#msgs'); if (inner() && m) m.scrollTop = m.scrollHeight; else scrollTo(0, document.documentElement.scrollHeight) };
 function side() {
   const a = V.me.admin, here = new Set(V.here), open = $('#ppl').open; $('#num').textContent = V.seats.length; $('#cnt').textContent = V.here.length ? `${V.here.length} ${h().now}` : '';
@@ -80,6 +84,30 @@ function side() {
   if (V.me.canMail) B.push(`<p class="note wide lk">${V.me.mail ? `${f(h().mlOn, { m: `<span dir="ltr">${esc(V.me.mail)}</span>` })} <button type="button" class="inl" id="ml">${h().mlE}</button>` : `<button type="button" class="inl" id="ml">${h().mlB}</button>`}</p>`);
   const A = $('#acts'), key = B.join(''); if (A.dataset.k !== key) { A.dataset.k = key; A.className = B.length > 1 ? 'two acts' : 'acts';  A.innerHTML = key; $('#sh')?.addEventListener('click', () => invite(V.call || isCall())); $('#le')?.addEventListener('click', editLink); $('#ml')?.addEventListener('click', myMail); $('#vc')?.addEventListener('click', e => call(e.currentTarget)); $('#nd')?.addEventListener('click', e => a ? makeNda(e.currentTarget) : offer(e.currentTarget)) }
 }
+// ---------- голосовой ввод: говорят на своём языке, в поле появляется текст, отправляет его сам человек
+let rec = null; const MAX = 120, voiceLang = () => { const l = store('pmc-vl'); return ALL.includes(l) ? l : '' };
+async function dictate(grow) {
+  if (rec) return; let l = voiceLang();
+  if (!l) {
+    l = lang; const ok = await ask(`<h2>${h().vT}</h2><p>${h().vP}</p><h3>${h().vL}</h3>${chips('vl', ALL.map(k => [k, LANGS[k]]), l)}<p class="note" id="vs">${f(h().vS, { n: sizeOf(l) })}</p><div class="two"><button class="ghost" data-x="no">${c.cancel}</button><button class="main" data-x="ok">${h().vG}</button></div>`, d => onChips(d, 'vl', k => { l = k; $('#vs', d).textContent = f(h().vS, { n: sizeOf(k) }) })); if (!ok || !$('#say')) return; store('pmc-vl', l);
+  }
+  const T = $('#tx'), me = rec = { base: T.value.trim(), text: '', load: null, on: null, t: 0, grow }; T.blur(); T.readOnly = true; $('#vl').value = l; $('#say').classList.add('rec'); $('#vbar').hidden = false; $('#vh').hidden = $('#toast').hidden = true; $('#say .main').setAttribute('aria-label', h().vD); tickRec();
+  const bad = m => { if (rec !== me) return; hush(true); toast(m) };
+  try {
+    const on = await listen({ lang: l, onText: t => { if (rec === me && !me.end) { me.text = t; T.value = [me.base, t].filter(Boolean).join(' '); grow(); T.scrollTop = T.scrollHeight } }, onLoad: n => { me.load = n < 1 ? n : null; if (rec === me) tickRec() }, onLost: k => { if (k !== 'unmute' && rec === me) written() }, onFail: () => bad(h().vE) });
+    if (rec !== me) return on.cancel(); me.on = on; me.t = setInterval(() => { tickRec(); if (on.heard > MAX) written() }, 250);
+  } catch (e) { console.warn('voice', e.message); bad(['NotAllowedError', 'NotFoundError', 'NotReadableError'].includes(e.name) ? h().vM : h().vE) }
+}
+const tickRec = () => { const e = $('#vt'), s = Math.floor(rec?.on?.heard || 0); if (e && rec) e.textContent = rec.end ? h().vF : rec.load !== null ? f(h().vW, { n: Math.round(rec.load * 100) }) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` };
+// Без аргумента - просто закрыть запись; back - ещё и вернуть в поле то, что было до неё.
+function hush(back) { const me = rec; if (!me) return; rec = null; clearInterval(me.t); me.on?.cancel(); const T = $('#tx'); if (!T) return; if (back) T.value = me.base; T.readOnly = false; $('#say').classList.remove('rec'); $('#vbar').hidden = true; const b = $('#say .main'); b.disabled = false; b.setAttribute('aria-label', h().send); me.grow() }
+async function written() {
+  const me = rec; if (!me?.on || me.end) return; me.end = true; clearInterval(me.t); $('#say .main').disabled = true; tickRec(); let t = '';
+  try { t = await me.on.finish() } catch (e) { console.warn('voice', e.message); t = me.text } if (rec !== me) return; me.on = null; t ||= me.text; hush(!t); if (!t) return toast(h().vN);
+  const T = $('#tx'); T.value = [me.base, t].filter(Boolean).join(' '); me.grow(); T.scrollTop = T.scrollHeight; $('#toast').hidden = true; $('#vh').hidden = false; if (!inner()) bottom();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) written() });
+
 // Почта для уведомлений: участник вводит её сам и сам отключает.
 async function myMail() {
   const v = await ask(`<h2>${h().mlB}</h2><p>${h().mlP}</p>${field('dv', c.email, V.me.mail || '', { type: 'email', attr: 'autocapitalize="off" autocomplete="email"' })}<div class="two"><button class="ghost" data-x="no">${c.cancel}</button><button class="main" data-x="ok">${c.save}</button></div>${V.me.mail ? `<button type="button" class="link" id="off">${h().mlO}</button>` : ''}`, r => $('#off', r)?.addEventListener('click', () => { $('#dv', r).value = ''; $('[data-x=ok]', r).click() })); if (v === null || (!v.trim() && !V.me.mail)) return;
@@ -118,7 +146,7 @@ function callUi() { const b = $('#call .ct'); if (!b) return; const d = body.cla
 const vv = window.visualViewport, fit = () => { const r = document.documentElement.style; r.setProperty('--vh', vv.height + 'px'); r.setProperty('--vt', vv.offsetTop + 'px') }; if (vv) { vv.addEventListener('resize', () => { fit(); if (body.classList.contains('dock') && !wide.matches && $('#msgs')) bottom() }); vv.addEventListener('scroll', fit); fit() }
 async function call(b, sure) {
   if ($('#call') || !sure && !await confirmBox(h().call, h().callP, V.call ? h().join : h().call)) return;
-  run(b, async () => { const { url } = await api('chatCall', ref); endCall(); const d = document.createElement('div'); d.id = 'call'; d.innerHTML = `<header><span dir="auto">${esc(of(V.title))}</span><span class="cb">${V.me.admin && V.join && !V.deal ? `<button type="button" class="sh"></button>` : ''}<button type="button" class="ct"></button><button type="button" class="lv"></button></span></header>`; const i = document.createElement('iframe'); i.allow = 'camera; microphone; autoplay; fullscreen; display-capture'; i.title = h().call; i.src = url; d.append(i); document.body.append(d); $('.lv', d).onclick = endCall; $('.ct', d).onclick = () => { callOn(!body.classList.contains('dock')); if (body.classList.contains('dock')) bottom() }; $('.sh', d)?.addEventListener('click', () => invite(true)); callOn(wide.matches); await poll(true) });
+  hush(true); run(b, async () => { const { url } = await api('chatCall', ref); endCall(); const d = document.createElement('div'); d.id = 'call'; d.innerHTML = `<header><span dir="auto">${esc(of(V.title))}</span><span class="cb">${V.me.admin && V.join && !V.deal ? `<button type="button" class="sh"></button>` : ''}<button type="button" class="ct"></button><button type="button" class="lv"></button></span></header>`; const i = document.createElement('iframe'); i.allow = 'camera; microphone; autoplay; fullscreen; display-capture'; i.title = h().call; i.src = url; d.append(i); document.body.append(d); $('.lv', d).onclick = endCall; $('.ct', d).onclick = () => { callOn(!body.classList.contains('dock')); if (body.classList.contains('dock')) bottom() }; $('.sh', d)?.addEventListener('click', () => invite(true)); callOn(wide.matches); await poll(true) });
 }
 addEventListener('hashchange', leave);
 

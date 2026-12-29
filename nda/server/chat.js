@@ -133,6 +133,12 @@ export function chats({ sql, enc, dec, who, mail, site, translate, video, later,
     async chatKick(x, ctx) { uuid(x.seat); const { me, chat } = await come(x, ctx); need(!chat.deal_id, 'closed'); const r = await sql`update seats set gone_at=now(),token_hash=null where id=${x.seat} and chat_id=${chat.id} and role not in('owner','paymaster') and gone_at is null returning id`; need(r.length, 'not_found', 404); await joinOf(chat, true); const [c] = await sql`update chats set rev=rev+1 where id=${chat.id} returning *`; return view(c, me) },
     // Текст для черновика NDA: его читает только функция черновика по входу админа.
     async chatText(x, ctx) { const { me, chat } = await come(x, ctx); return { title: await dec(chat.title_enc), lines: (await news(chat, me, -1)).filter(m => m.kind === 'text').slice(-120).map(m => ({ who: m.who.label.en + (m.who.code ? ' ' + m.who.code : ''), text: m.text })) } },
+    // Пробный звонок для проверки субтитров: на 15 минут, без чата и без уведомлений.
+    async subRoom(x, { me }) {
+      need(me.role === 'owner', 'forbidden', 403); need(video, 'video');
+      if (x.close) { need(/^https:\/\/[a-z0-9-]+\.daily\.co\/pmc-test-[A-Za-z0-9]{10,30}(\?|$)/.test(String(x.close)), 'not_found', 404); await video.close(String(x.close).split('?')[0]).catch(() => { }); return { ok: true } }
+      const exp = new Date(Date.now() + 9e5); try { const url = await video.open('pmc-test-' + token().replace(/[^A-Za-z0-9]/g, '').slice(0, 24), exp); return { url: `${url}?t=${await video.pass(url, 'Test', true, exp)}` } } catch (e) { console.error('video', e.message); throw new UserError('video', 502) }
+    },
     async chatTrash(x, { me }) { const c = await mine(x.chat, me); await sql`update chats set trashed_at=now() where id=${c.id}`; return { ok: true } },
     async chatRestore(x, { me }) { const c = await mine(x.chat, me); await sql`update chats set trashed_at=null,last_at=now() where id=${c.id}`; return { ok: true } },
     async chatPurge(x, { me }) { const c = await mine(x.chat, me); need(c.trashed_at, 'closed'); await shut(c); await sql`delete from chats where id=${c.id} and trashed_at is not null`; return { ok: true } },
